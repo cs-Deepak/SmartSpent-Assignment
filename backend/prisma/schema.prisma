@@ -1,0 +1,257 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountType {
+  BANK
+  CREDIT_CARD
+  CASH
+  WALLET
+  OTHER
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+  TRANSFER
+  REFUND
+  REVERSAL
+}
+
+enum CategoryType {
+  INCOME
+  EXPENSE
+}
+
+enum StatementStatus {
+  UPLOADED
+  PROCESSING
+  REVIEW_REQUIRED
+  COMPLETED
+  FAILED
+}
+
+enum StatementDateFormat {
+  DMY
+  MDY
+  YMD
+}
+
+enum ImportRowStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  DUPLICATE
+  IMPORTED
+}
+
+enum BalanceReconciliationStatus {
+  NOT_CHECKED
+  MATCHED
+  MISMATCH
+  OVERRIDDEN
+}
+
+enum RowBalanceStatus {
+  NOT_AVAILABLE
+  MATCHED
+  MISMATCH
+  UNVERIFIABLE
+}
+
+enum ReconciliationStatus {
+  SUGGESTED
+  CONFIRMED
+  REJECTED
+}
+
+model User {
+  id           String        @id @default(uuid()) @db.Uuid
+  name         String
+  email        String        @unique
+  passwordHash String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  accounts     Account[]
+  categories   Category[]
+  statements   Statement[]
+  transactions Transaction[]
+  notifications Notification[]
+
+  @@map("users")
+}
+
+model Account {
+  id              String      @id @default(uuid()) @db.Uuid
+  userId          String      @db.Uuid
+  name            String
+  institutionName String?
+  accountType     AccountType
+  accountNumberLast4 String?
+  currency        String      @default("INR")
+  openingBalance  Decimal     @default(0) @db.Decimal(14, 2)
+  isActive        Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  statements      Statement[]
+  transactions    Transaction[]
+
+  @@index([userId])
+  @@unique([userId, name])
+  @@map("accounts")
+}
+
+model Category {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String?      @db.Uuid
+  name      String
+  type      CategoryType
+  isDefault Boolean      @default(false)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  user         User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@unique([userId, name, type])
+  @@index([userId, type])
+  @@map("categories")
+}
+
+model Statement {
+  id           String          @id @default(uuid()) @db.Uuid
+  userId       String          @db.Uuid
+  accountId    String?         @db.Uuid
+  originalName String
+  storedPath   String
+  mimeType     String
+  fileSize     BigInt
+  fileHash     String
+  dateFormat   StatementDateFormat @default(DMY)
+  status       StatementStatus @default(UPLOADED)
+  errorMessage String?
+  totalRows    Int             @default(0)
+  acceptedRows Int             @default(0)
+  rejectedRows Int             @default(0)
+  duplicateRows Int            @default(0)
+  processingAttempts Int       @default(0)
+  processingStartedAt DateTime?
+  balanceReconciliationStatus BalanceReconciliationStatus @default(NOT_CHECKED)
+  balanceMismatchCount Int     @default(0)
+  balanceCheckDetails Json?
+  uploadedAt   DateTime        @default(now())
+  processedAt  DateTime?
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account      Account?      @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  transactions Transaction[]
+  importRows   StatementImportRow[]
+
+  @@unique([userId, fileHash])
+  @@index([userId, uploadedAt])
+  @@map("statements")
+}
+
+model StatementImportRow {
+  id              String          @id @default(uuid()) @db.Uuid
+  statementId     String          @db.Uuid
+  rowNumber       Int
+  rawData         Json
+  normalizedDate  DateTime?
+  amount          Decimal?        @db.Decimal(14, 2)
+  transactionType TransactionType?
+  description     String?
+  balance         Decimal?        @db.Decimal(14, 2)
+  balanceStatus   RowBalanceStatus @default(NOT_AVAILABLE)
+  balanceDifference Decimal?       @db.Decimal(14, 2)
+  fingerprint     String?
+  status          ImportRowStatus  @default(PENDING)
+  errorCode       String?
+  errorMessage    String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  statement       Statement        @relation(fields: [statementId], references: [id], onDelete: Cascade)
+
+  @@unique([statementId, rowNumber])
+  @@index([statementId, status])
+  @@index([fingerprint])
+  @@map("statement_import_rows")
+}
+
+model Transaction {
+  id                String          @id @default(uuid()) @db.Uuid
+  userId            String          @db.Uuid
+  accountId         String          @db.Uuid
+  statementId       String?         @db.Uuid
+  categoryId        String?         @db.Uuid
+  type              TransactionType
+  amount            Decimal         @db.Decimal(14, 2)
+  currency          String          @default("INR")
+  description       String
+  merchant          String?
+  referenceNumber   String?
+  transactionDate   DateTime
+  fingerprint       String?
+  transferGroupId   String?         @db.Uuid
+  notes             String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  user              User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account           Account    @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  statement         Statement? @relation(fields: [statementId], references: [id], onDelete: SetNull)
+  category          Category?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  sourceMatches     Reconciliation[] @relation("SourceTransaction")
+  targetMatches    Reconciliation[] @relation("TargetTransaction")
+
+  @@unique([userId, fingerprint])
+  @@index([userId, transactionDate])
+  @@index([accountId, transactionDate])
+  @@index([statementId])
+  @@index([transferGroupId])
+  @@map("transactions")
+}
+
+model Notification {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  type           String   @db.VarChar(40)
+  title          String   @db.VarChar(160)
+  message        String   @db.VarChar(1000)
+  link           String?  @db.VarChar(300)
+  idempotencyKey String?  @unique @db.VarChar(200)
+  readAt         DateTime?
+  createdAt      DateTime @default(now())
+
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model Reconciliation {
+  id                  String                @id @default(uuid()) @db.Uuid
+  sourceTransactionId String                @db.Uuid
+  targetTransactionId String                @db.Uuid
+  status              ReconciliationStatus  @default(SUGGESTED)
+  confidence          Decimal?              @db.Decimal(5, 2)
+  reason              String?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  sourceTransaction   Transaction @relation("SourceTransaction", fields: [sourceTransactionId], references: [id], onDelete: Cascade)
+  targetTransaction   Transaction @relation("TargetTransaction", fields: [targetTransactionId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceTransactionId, targetTransactionId])
+  @@index([status])
+  @@map("reconciliations")
+}
