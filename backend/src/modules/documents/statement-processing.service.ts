@@ -6,7 +6,7 @@ import { normalizeStatementRows } from "./statement-normalizer.js";
 import { reconcileRunningBalances } from "./balance-reconciliation.js";
 import { createNotification } from "../notifications/notification.service.js";
 
-const uploadDirectory = path.resolve(process.cwd(), "uploads", "statements");
+const uploadDirectory = path.resolve(process.env.STATEMENT_UPLOAD_DIR ?? path.join(process.cwd(), "uploads", "statements"));
 
 export interface ProcessStatementJob {
   statementId: string;

@@ -13,7 +13,7 @@ import { enqueueStatementProcessing } from "./statement-queue.js";
 import { suggestTransferMatchesForStatement } from "../transactions/transfer-reconciliation.service.js";
 
 const documentsRouter = Router();
-const uploadDirectory = path.resolve(process.cwd(), "uploads", "statements");
+const uploadDirectory = path.resolve(process.env.STATEMENT_UPLOAD_DIR ?? path.join(process.cwd(), "uploads", "statements"));
 mkdirSync(uploadDirectory, { recursive: true });
 
 const allowedFiles = new Map<string, string>([

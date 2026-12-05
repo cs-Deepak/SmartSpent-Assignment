@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: smartspend-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci && npx prisma generate && npm run build
+    preDeployCommand: npx prisma migrate deploy
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: smartspend-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: STATEMENT_WORKER_ENABLED
+        value: "true"
+      - key: STATEMENT_UPLOAD_DIR
+        value: /var/data/statements
+      - key: TESSERACT_LANG_PATH
+        value: .
+      - key: TESSERACT_CACHE_PATH
+        value: /var/data/ocr-cache
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FRONTEND_URL
+        sync: false
