@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff, Wallet } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiRequest } from "../lib/api";
+import { toast } from "sonner";
 
 type LoginResponse = {
   user: { id: string; name: string; email: string };
@@ -14,11 +15,9 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError("");
     setLoading(true);
     try {
       const result = await apiRequest<LoginResponse>("/auth/login", {
@@ -28,9 +27,10 @@ export default function LoginPage() {
       if (!result.data?.token) throw new Error("Login response did not include an access token.");
       localStorage.setItem("smartspend_token", result.data.token);
       localStorage.setItem("smartspend_user", JSON.stringify(result.data.user));
+      toast.success("Welcome back!");
       navigate("/dashboard", { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to sign in. Please try again.");
+      toast.error(err instanceof Error ? err.message : "Unable to sign in. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -78,7 +78,6 @@ export default function LoginPage() {
               <input id="login-password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" value={password} onChange={(event) => setPassword(event.target.value)} required />
               <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((visible) => !visible)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button>
             </div>
-            {error && <div className="auth-error" role="alert">{error}</div>}
             <button className="login-submit" type="submit" disabled={loading}>
               {loading ? "Signing in..." : "Sign in"} <ArrowRight size={17} />
             </button>

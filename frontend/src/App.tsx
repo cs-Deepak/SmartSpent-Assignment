@@ -11,6 +11,7 @@ import CategoriesPage from "./pages/CategoriesPage";
 import SettingsPage from "./pages/SettingsPage";
 import ReportsPage from "./pages/ReportsPage";
 import NotificationsPage from "./pages/NotificationsPage";
+import { Toaster } from "sonner";
 
 function AppLayout() {
   const location = useLocation();
@@ -56,6 +57,7 @@ function AppLayout() {
 export default function App() {
   return (
     <BrowserRouter>
+      <Toaster position="top-right" richColors closeButton visibleToasts={4} duration={3500} />
       <AppLayout />
     </BrowserRouter>
   );

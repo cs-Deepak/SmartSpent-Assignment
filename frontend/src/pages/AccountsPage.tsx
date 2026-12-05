@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Wallet, CreditCard, Banknote, Smartphone, Plus, Pencil, Power, RefreshCw, X, Landmark } from "lucide-react";
 import { apiRequest } from "../lib/api";
+import PageSkeleton from "../components/PageSkeleton";
+import { toast } from "sonner";
 import "../accounts.css";
 
 type Account = {
@@ -57,16 +59,16 @@ export default function AccountsPage() {
     try {
       if (editing) await apiRequest(`/accounts/${editing.id}`, { method: "PATCH", body: JSON.stringify(payload) });
       else await apiRequest("/accounts", { method: "POST", body: JSON.stringify(payload) });
-      setModalOpen(false); setNotice(editing ? "Account updated successfully." : "Account added successfully."); await load();
-    } catch (err) { setNotice(err instanceof Error ? err.message : "Could not save account."); }
+      setModalOpen(false); toast.success(editing ? "Account updated successfully." : "Account added successfully."); await load();
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Could not save account."); }
     finally { setSaving(false); }
   }
   async function deactivate(account: Account) {
     if (!window.confirm(`Deactivate "${account.name}"? Existing transactions and statements will be kept.`)) return;
     try {
       await apiRequest(`/accounts/${account.id}`, { method: "DELETE" });
-      setNotice("Account deactivated. Historical records are preserved."); await load();
-    } catch (err) { setError(err instanceof Error ? err.message : "Could not deactivate account."); }
+      toast.success("Account deactivated. Historical records are preserved."); await load();
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Could not deactivate account."); }
   }
 
   return <div className="accounts-page">
@@ -85,7 +87,7 @@ export default function AccountsPage() {
     {error && <div className="account-error">{error}<button type="button" onClick={load}><RefreshCw size={13}/> Retry</button></div>}
 
     <div className="accounts-list-heading"><div><h2>All accounts</h2><p>Balances are calculated from opening balance and all recorded transactions.</p></div><label className="inactive-toggle"><input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)}/> Show inactive</label></div>
-    {loading ? <div className="accounts-empty"><RefreshCw className="spin" size={18}/> Loading accounts…</div> : accounts.length ? <div className="accounts-grid">
+    {loading ? <PageSkeleton variant="cards" rows={6} /> : accounts.length ? <div className="accounts-grid">
       {accounts.map((account) => {
         const type = types.find((item) => item.value === account.accountType) ?? types[4];
         const Icon = type.icon;

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff, Wallet } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiRequest } from "../lib/api";
+import { toast } from "sonner";
 
 type RegisterResponse = {
   user: { id: string; name: string; email: string };
@@ -16,18 +17,15 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError("");
-
     if (password.length < 8) {
-      setError("Password kam se kam 8 characters ka hona chahiye.");
+      toast.error("Password kam se kam 8 characters ka hona chahiye.");
       return;
     }
     if (password !== confirmPassword) {
-      setError("Password aur confirm password match nahi kar rahe hain.");
+      toast.error("Password aur confirm password match nahi kar rahe hain.");
       return;
     }
 
@@ -42,9 +40,10 @@ export default function RegisterPage() {
       }
       localStorage.setItem("smartspend_token", result.data.token);
       localStorage.setItem("smartspend_user", JSON.stringify(result.data.user));
+      toast.success("Account created successfully. Welcome to SmartSpend!");
       navigate("/dashboard", { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Account create nahi ho paya. Dobara try karein.");
+      toast.error(err instanceof Error ? err.message : "Account create nahi ho paya. Dobara try karein.");
     } finally {
       setLoading(false);
     }
@@ -98,7 +97,6 @@ export default function RegisterPage() {
             <label htmlFor="register-confirm-password">Confirm password</label>
             <input id="register-confirm-password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="Re-enter your password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required />
 
-            {error && <div className="auth-error" role="alert">{error}</div>}
             <button className="login-submit" type="submit" disabled={loading}>
               {loading ? "Creating account..." : "Create account"} <ArrowRight size={17} />
             </button>

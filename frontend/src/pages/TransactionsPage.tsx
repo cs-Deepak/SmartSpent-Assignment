@@ -4,6 +4,8 @@ import {
   Pencil, Trash2, X, RefreshCw, CalendarDays, ReceiptText,
 } from "lucide-react";
 import { apiRequest } from "../lib/api";
+import PageSkeleton from "../components/PageSkeleton";
+import { toast } from "sonner";
 import "../transactions.css";
 
 type Account = { id: string; name: string; accountType: string; currency: string };
@@ -132,9 +134,9 @@ export default function TransactionsPage() {
       else await apiRequest("/transactions", { method: "POST", body: JSON.stringify(payload) });
       setModalOpen(false);
       await loadTransactions(1);
-      setNotice(editing ? "Transaction updated." : "Transaction added.");
+      toast.success(editing ? "Transaction updated." : "Transaction added.");
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Could not save transaction.");
+      toast.error(err instanceof Error ? err.message : "Could not save transaction.");
     } finally {
       setSaving(false);
     }
@@ -147,9 +149,9 @@ export default function TransactionsPage() {
     try {
       await apiRequest(`/transactions/${item.id}`, { method: "DELETE" });
       await loadTransactions(pagination.page);
-      setNotice("Transaction deleted.");
+      toast.success("Transaction deleted.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete transaction.");
+      toast.error(err instanceof Error ? err.message : "Could not delete transaction.");
     }
   }
 
@@ -167,7 +169,6 @@ export default function TransactionsPage() {
         <div><span>Ledger entries</span><strong>{pagination.total}</strong></div>
       </div>
 
-      {notice && <div className="tx-notice">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={14} /></button></div>}
       {error && <div className="tx-error" role="alert">{error}<button type="button" onClick={() => loadTransactions(1)}><RefreshCw size={13} /> Retry</button></div>}
 
       <section className="transactions-panel">
@@ -184,7 +185,7 @@ export default function TransactionsPage() {
         </div>
         <div className="tx-date-filters"><label><CalendarDays size={13} /> From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label><label>To <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label></div>
 
-        {loading ? <div className="tx-empty"><RefreshCw className="spin" size={17} /> Loading transactions…</div> : visibleTransactions.length ? (
+        {loading ? <PageSkeleton variant="table" rows={7} /> : visibleTransactions.length ? (
           <div className="tx-table-wrap"><table className="tx-table"><thead><tr><th>DESCRIPTION</th><th>ACCOUNT</th><th>CATEGORY</th><th>DATE</th><th>AMOUNT</th><th /></tr></thead>
             <tbody>{visibleTransactions.map((item) => {
               const positive = item.type === "INCOME" || item.type === "REFUND" || item.type === "REVERSAL";

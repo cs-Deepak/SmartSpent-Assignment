@@ -4,6 +4,7 @@ import {
   ReceiptText, RefreshCw, TrendingUp, PiggyBank, CalendarDays,
 } from "lucide-react";
 import { apiRequest } from "../lib/api";
+import PageSkeleton from "../components/PageSkeleton";
 import "../dashboard.css";
 import "../dashboard-account-balance.css";
 
@@ -89,7 +90,7 @@ export default function DashboardPage() {
 
       {error && <div className="dashboard-error" role="alert"><span>{error}</span><button type="button" onClick={() => setReload((value) => value + 1)}> <RefreshCw size={14} /> Retry</button></div>}
       {loading && !data ? (
-        <div className="dashboard-loading"><RefreshCw size={18} className="spin" /> Loading your financial overview…</div>
+        <PageSkeleton variant="dashboard" />
       ) : (
         <>
           <section className="dashboard-stat-grid" aria-label="Financial summary">

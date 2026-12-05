@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Download, RefreshCw, TrendingUp, ArrowDownRight, ArrowUpRight, PiggyBank, ArrowLeftRight, FileBarChart } from "lucide-react";
 import { apiRequest } from "../lib/api";
+import PageSkeleton from "../components/PageSkeleton";
 import "../reports.css";
 
 type ReportData = {
@@ -64,7 +65,7 @@ export default function ReportsPage() {
       <div className="reports-dates"><label>From<input type="date" value={from} max={to} onChange={e=>{setFrom(e.target.value);setPreset("custom");}}/></label><label>To<input type="date" value={to} min={from} max={dateInput(new Date())} onChange={e=>{setTo(e.target.value);setPreset("custom");}}/></label><button onClick={()=>setReload(x=>x+1)} aria-label="Refresh report"><RefreshCw size={15}/></button></div>
     </section>
     {error && <div className="reports-error">{error}<button onClick={()=>setReload(x=>x+1)}>Retry</button></div>}
-    {loading && !data ? <div className="reports-loading"><RefreshCw size={18}/> Loading reports…</div> : data && <>
+    {loading && !data ? <PageSkeleton variant="dashboard" /> : data && <>
       <section className="reports-stat-grid">
         <article><span><ArrowDownRight size={16}/> Total income</span><strong>{money(data.summary.income)}</strong><small>Income recorded in this period</small></article>
         <article><span><ArrowUpRight size={16}/> Total expenses</span><strong>{money(data.summary.expenses)}</strong><small>Transfers excluded</small></article>

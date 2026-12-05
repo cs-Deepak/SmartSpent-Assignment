@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { UserRound, ShieldCheck, Save, KeyRound, RefreshCw, CheckCircle2 } from "lucide-react";
+import { UserRound, ShieldCheck, Save, KeyRound, CheckCircle2 } from "lucide-react";
 import { apiRequest } from "../lib/api";
+import PageSkeleton from "../components/PageSkeleton";
 import "../settings.css";
 
 type User = { id: string; name: string; email: string; createdAt: string };
@@ -53,7 +54,7 @@ export default function SettingsPage() {
     <header className="settings-heading"><div><span className="preview-kicker">PREFERENCES & SECURITY</span><h1>Settings</h1><p>Manage your personal details and keep your account secure.</p></div></header>
     {notice && <div className="settings-notice"><CheckCircle2 size={15}/>{notice}</div>}
     {error && <div className="settings-error">{error}</div>}
-    {loading ? <div className="settings-loading"><RefreshCw size={18}/> Loading settings…</div> : <>
+    {loading ? <PageSkeleton variant="cards" rows={3} /> : <>
       <section className="settings-profile-banner"><div className="settings-avatar">{(user?.name?.trim()?.[0] ?? "U").toUpperCase()}</div><div><strong>{user?.name}</strong><span>{user?.email}</span><small>Member since {user?.createdAt ? new Date(user.createdAt).toLocaleDateString("en-IN", { day:"2-digit", month:"long", year:"numeric" }) : "—"}</small></div><span className="settings-verified"><ShieldCheck size={14}/> Account</span></section>
       <div className="settings-layout">
         <section className="settings-card"><div className="settings-card-heading"><span className="settings-heading-icon"><UserRound size={17}/></span><div><h2>Personal information</h2><p>Update the name and email associated with your account.</p></div></div>
