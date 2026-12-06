@@ -8,7 +8,9 @@
     "build": "tsc",
     "start": "tsx dist/server.js",
     "db:seed": "tsx prisma/seed.ts",
-    "test": "tsx --test src/modules/documents/statement-import.test.ts src/modules/analytics/transfer-total.test.ts",
+    "test": "tsx --test src/modules/documents/statement-import.test.ts src/modules/analytics/transfer-total.test.ts src/modules/categories/merchant-categorization.test.ts",
+    "test:e2e:bootstrap": "tsx e2e-bootstrap.mts",
+    "test:e2e:statements": "tsx e2e-statement-import.mts",
     "worker": "tsx src/worker.ts",
     "worker:dev": "tsx watch src/worker.ts"
   },

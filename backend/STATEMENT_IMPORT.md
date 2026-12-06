@@ -4,8 +4,8 @@
 
 1. Uploads are stored under `uploads/statements` with a UUID filename. The API records a SHA-256 hash and rejects duplicate files for the same user.
 2. Processing requests are placed on the PostgreSQL-backed `pg-boss` queue (`smartspend-statement-processing`). The API responds with HTTP 202; the worker processes the file outside the HTTP request lifecycle.
-3. CSV/XLS/XLSX/PDF content is extracted and normalized into staging rows in `statement_import_rows`. Original source cells are retained in `rawData` for audit and review.
-4. Rows are validated and fingerprinted. Duplicate transactions are staged as duplicates rather than silently imported.
+3. CSV/XLS/XLSX/PDF content is inspected independently for each file. Institution, masked account suffix and date format are detected where possible; source cells are retained in `rawData` for audit and review.
+4. Rows are validated and fingerprinted. Known merchants receive deterministic category suggestions; unknown merchants and ambiguous bank credits remain pending. Exact same-account duplicates are staged as duplicates. Same-day, same-amount, same-known-merchant charges on another account are marked as possible duplicates for user review.
 5. Running balances are reconciled in integer paise, in either ascending or descending statement order. A one-paise tolerance is used. When every row has a usable movement and the first/last running balances are present, the opening balance is inferred from the first row and a calculated closing balance is compared with the final displayed balance; these are inferred values, not independently read statement-summary totals.
 6. Rows are reviewed and corrected before import. Import is transactional and uses a unique transaction fingerprint to protect against duplicate imports.
 7. Cross-account transfer candidates are suggested, never automatically confirmed. A user must confirm the pair before the two transactions receive a shared `transferGroupId`.
@@ -19,7 +19,7 @@ All endpoints require a Bearer access token.
 
 Multipart fields:
 - `statement`: one CSV, XLS, XLSX or PDF file (maximum 15 MB)
-- `accountId`: optional account UUID
+- `accountId`: optional account UUID fallback. A fallback is ignored when it conflicts with a detected institution. The web app uploads batch files independently and asks for account confirmation per file when matching is uncertain.
 
 ### Process
 `POST /api/statements/:id/process`
@@ -32,13 +32,13 @@ JSON:
 }
 ```
 
-`dateFormat` accepts `DMY`, `MDY` or `YMD`; defaults to `DMY` for Indian bank exports. Response is HTTP 202. Poll `GET /api/statements/:id` for status and `GET /api/statements/:id/rows` for staged rows. Failed jobs can be retried by calling the process endpoint again.
+`dateFormat` accepts `DMY`, `MDY` or `YMD`. A confidently detected format can be used automatically; if detection is ambiguous, the caller must supply the format explicitly and processing is rejected otherwise. The API never silently guesses DMY. Response is HTTP 202. Poll `GET /api/statements/:id` for status and `GET /api/statements/:id/rows` for staged rows. Failed jobs can be retried by calling the process endpoint again.
 
 ### Review rows
 - `GET /api/statements/:id/rows?page=1&limit=50&status=ACCEPTED`
 - `PATCH /api/statements/:id/rows/:rowId`
 
-The row PATCH accepts `transactionDate`, `amount`, `transactionType`, and `description`. Balance checks are recalculated after a correction.
+The row PATCH accepts `transactionDate`, `amount`, `transactionType`, and `description`. Balance checks are recalculated after a correction. Possible cross-account duplicates can be resolved with `PATCH /api/statements/:id/rows/:rowId/resolve-duplicate` and `{"decision":"DUPLICATE"}` or `{"decision":"KEEP"}`. A confirmed duplicate is excluded; Keep both explicitly approves the separate payment.
 
 ### Acknowledge balance mismatch
 `POST /api/statements/:id/confirm-balance`
@@ -66,9 +66,9 @@ Candidates require exact amount/currency, different accounts and a date gap of n
 
 ## Financial safeguards
 
-- Bank credit-card bill payments are classified as `TRANSFER`, not expenses.
-- Ambiguous credit-card statement credits are held as `PENDING` until reviewed (they may be refunds, card payments or adjustments).
-- A transfer is excluded from income/expense totals. Confirming a cross-account match links both rows as one transfer group.
+- Bank credit-card bill payments are classified as `TRANSFER`, not expenses. Imported transfer descriptions retain an explicit incoming/outgoing marker so balances and transfer totals count the correct side.
+- Ambiguous credit-card statement credits and unrecognized bank credits are held as `PENDING` until reviewed (they may be refunds, reimbursements, transfers or adjustments). Unknown merchants without a confident built-in or user-defined category rule also remain pending.
+- A transfer is excluded from income/expense totals. Confirming a cross-account match links both rows as one transfer group. Analytics show net expenses after refunds/reversals, while gross expenses and refund totals remain separately available.
 - Credit-card running-balance arithmetic is intentionally not guessed because statements may show outstanding amount, available credit or unbilled balance.
 - Amount arithmetic and running-balance comparisons use integer paise to avoid floating-point rounding drift.
 
@@ -90,3 +90,23 @@ Candidates require exact amount/currency, different accounts and a date gap of n
 - Monitor failed pg-boss jobs and statement records in `FAILED`. The process endpoint supports retry.
 - For a public production deployment, configure HTTPS, request rate limits, authentication throttling, centralized logs, backups and alerting.
 - Real bank-specific PDF templates should be validated against anonymized statements from each institution before claiming support for that bank.
+
+## Automated verification
+
+Run the unit tests and production builds:
+
+```bash
+npm test
+npm run build
+# from the frontend directory
+npm run build
+```
+
+Run the isolated statement-import end-to-end suite from the backend directory:
+
+```bash
+npm run test:e2e:bootstrap
+npm run test:e2e:statements
+```
+
+The bootstrap script refuses non-local database hosts and creates/uses only the dedicated `smartspend_e2e_20261206_v2` database. The suite uses synthetic fixtures and synthetic users, checks upload/queue/review/import/duplicate decisions/dashboard and report totals, then deletes the synthetic users and uploaded test files. It does not connect to the production database. Render pre-deploy runs Prisma migrations and the idempotent default-category seed before starting the API.

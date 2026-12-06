@@ -78,9 +78,10 @@ model User {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
-  accounts     Account[]
-  categories   Category[]
-  statements   Statement[]
+  accounts      Account[]
+  categories    Category[]
+  categoryRules CategoryRule[]
+  statements    Statement[]
   transactions Transaction[]
   notifications Notification[]
 
@@ -118,12 +119,29 @@ model Category {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
-  user         User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  transactions Transaction[]
+  user          User?          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions  Transaction[]
+  categoryRules CategoryRule[]
 
   @@unique([userId, name, type])
   @@index([userId, type])
   @@map("categories")
+}
+
+model CategoryRule {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  categoryId String   @db.Uuid
+  keyword    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, keyword])
+  @@index([userId, categoryId])
+  @@map("category_rules")
 }
 
 model Statement {
@@ -136,6 +154,12 @@ model Statement {
   fileSize     BigInt
   fileHash     String
   dateFormat   StatementDateFormat @default(DMY)
+  detectedInstitution String?
+  detectedAccountLast4 String?
+  detectedDateFormat StatementDateFormat?
+  detectionConfidence Decimal? @db.Decimal(5, 4)
+  detectionStatus String @default("NEEDS_CONFIRMATION")
+  detectionDetails Json?
   status       StatementStatus @default(UPLOADED)
   errorMessage String?
   totalRows    Int             @default(0)
@@ -255,3 +279,4 @@ model Reconciliation {
   @@index([status])
   @@map("reconciliations")
 }
+

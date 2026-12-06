@@ -18,15 +18,16 @@ export interface NormalizedImportRow {
   errorMessage: string | null;
 }
 
-const DATE_KEYS = ["date", "transaction date", "txn date", "posting date", "value date", "trans date"];
-const DESCRIPTION_KEYS = ["description", "narration", "particulars", "details", "transaction details", "remarks"];
+const DATE_KEYS = ["date", "transaction date", "txn date", "posting date", "value date", "trans date", "created at"];
+const DESCRIPTION_KEYS = ["description", "narration", "particulars", "details", "transaction details", "transaction remarks", "remarks", "notes"];
 const DEBIT_KEYS = ["debit", "debit amount", "debit amt", "withdrawal", "withdrawal amount", "withdrawal amt", "withdrawals", "dr", "paid out", "money out"];
 const CREDIT_KEYS = ["credit", "credit amount", "credit amt", "deposit", "deposit amount", "deposit amt", "deposits", "cr", "paid in", "money in"];
 const AMOUNT_KEYS = ["amount", "transaction amount", "txn amount"];
+const DIRECTION_KEYS = ["type", "transaction type", "dr cr", "debit credit", "direction"];
 const BALANCE_KEYS = ["balance", "closing balance", "running balance", "available balance"];
 
 function keyOf(value: string): string {
-  return value.normalize("NFKC").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+  return value.normalize("NFKC").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ").replace(/\s+(?:inr|rs|rupees?)$/, "");
 }
 
 function findValue(row: RawStatementRow, aliases: string[]): unknown {
@@ -43,17 +44,17 @@ function parseAmount(value: unknown): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   const text = String(value).trim();
   const negativeByBrackets = /^\(.*\)$/.test(text);
-  const suffix = /\b(DR|CR)\.?$/i.exec(text)?.[1]?.toUpperCase();
+  const suffix = /\b(DR|CR|D|C)\.?$/i.exec(text)?.[1]?.toUpperCase();
   const cleaned = text
     .replace(/[₹$€£,\s]/g, "")
     .replace(/^(INR|USD|EUR|RS\.?)/i, "")
-    .replace(/(DR|CR)\.?$/i, "")
+    .replace(/(DR|CR|D|C)\.?$/i, "")
     .replace(/[A-Za-z]/g, "");
   if (!cleaned || !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(cleaned)) return null;
   const parsed = Number(cleaned);
   if (!Number.isFinite(parsed)) return null;
-  if (negativeByBrackets || suffix === "DR") return -Math.abs(parsed);
-  if (suffix === "CR") return Math.abs(parsed);
+  if (negativeByBrackets || suffix === "DR" || suffix === "D") return -Math.abs(parsed);
+  if (suffix === "CR" || suffix === "C") return Math.abs(parsed);
   return parsed;
 }
 
@@ -69,7 +70,7 @@ function parseDate(value: unknown, dateFormat: "DMY" | "MDY" | "YMD"): Date | nu
   const text = String(value ?? "").trim();
   if (!text) return null;
 
-  let match = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(text);
+  let match = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(text);
   if (match) {
     const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
     return date.getUTCFullYear() === Number(match[1]) && date.getUTCMonth() === Number(match[2]) - 1 && date.getUTCDate() === Number(match[3]) ? date : null;
@@ -93,6 +94,23 @@ function parseDate(value: unknown, dateFormat: "DMY" | "MDY" | "YMD"): Date | nu
   if (!Number.isFinite(timestamp)) return null;
   const date = new Date(timestamp);
   return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+}
+
+export function inferTransferDirection(row: Pick<NormalizedImportRow, "rawData" | "description" | "transactionType">): "OUT" | "IN" | null {
+  if (row.transactionType !== "TRANSFER") return null;
+  const debit = parseAmount(findValue(row.rawData, DEBIT_KEYS));
+  const credit = parseAmount(findValue(row.rawData, CREDIT_KEYS));
+  if (debit !== null && Math.abs(debit) > 0 && !(credit !== null && Math.abs(credit) > 0)) return "OUT";
+  if (credit !== null && Math.abs(credit) > 0 && !(debit !== null && Math.abs(debit) > 0)) return "IN";
+
+  const direction = String(findValue(row.rawData, DIRECTION_KEYS) ?? "").trim().toUpperCase().replace(/[^A-Z]/g, "");
+  if (/^(DR|DEBIT|WITHDRAWAL|OUT|PAYMENT)$/.test(direction)) return "OUT";
+  if (/^(CR|CREDIT|DEPOSIT|IN)$/.test(direction)) return "IN";
+
+  const description = row.description ?? "";
+  if (/transfer to|card payment|settlement to bank/i.test(description)) return "OUT";
+  if (/payment received|self transfer|razorpay settlement/i.test(description)) return "IN";
+  return null;
 }
 
 export function createTransactionFingerprint(input: {
@@ -129,8 +147,16 @@ export function normalizeStatementRows(
     const rawDebit = findValue(rawData, DEBIT_KEYS);
     const rawCredit = findValue(rawData, CREDIT_KEYS);
     const rawAmount = findValue(rawData, AMOUNT_KEYS);
+    const rawDirection = findValue(rawData, DIRECTION_KEYS);
     const rawBalance = findValue(rawData, BALANCE_KEYS);
+    const directionText = String(rawDirection ?? "").trim().toUpperCase().replace(/[^A-Z]/g, "");
+    const explicitDirection = /^(DR|DEBIT|WITHDRAWAL|OUT|PAYMENT)$/.test(directionText)
+      ? "DEBIT"
+       : /^(CR|CREDIT|DEPOSIT|IN|REFUND|RETURN|REVERSAL|REV)$/.test(directionText)
+        ? "CREDIT"
+        : null;
 
+    const explicitTransfer = /^(SETTLEMENT|TRANSFER|PAYOUT|BANKSETTLEMENT)$/.test(directionText);
     const transactionDate = parseDate(rawDate, context.dateFormat ?? "DMY");
     const description = String(rawDescription ?? "").trim().slice(0, 500);
     const debit = parseAmount(rawDebit);
@@ -167,20 +193,43 @@ export function normalizeStatementRows(
       }
     } else if (signedAmount !== null && signedAmount !== 0) {
       amount = Math.abs(signedAmount);
-      type = signedAmount < 0 ? "EXPENSE" : (context.accountType === "CREDIT_CARD" ? "REFUND" : "INCOME");
+      if (explicitTransfer) {
+        type = "TRANSFER";
+      } else if (explicitDirection === "DEBIT") {
+        type = "EXPENSE";
+      } else if (explicitDirection === "CREDIT") {
+        type = context.accountType === "CREDIT_CARD" ? "REFUND" : "INCOME";
+      } else {
+        type = signedAmount < 0 ? "EXPENSE" : (context.accountType === "CREDIT_CARD" ? "REFUND" : "INCOME");
+      }
     } else {
       return reject("MISSING_AMOUNT", "A valid debit, credit or signed amount is required.");
     }
 
-    const isExplicitRefund = /refund|reversal|cashback|chargeback|credit adjustment/i.test(description);
+    const isExplicitRefund = /refund|return|reversal|REV|cashback|chargeback|credit adjustment/i.test(description) || /^(REFUND|RETURN|REVERSAL|REV)$/.test(directionText);
     const isCreditCardBillPayment = /credit card|\bcc\b|card bill|card payment/i.test(description);
 
-    if (context.accountType === "BANK" && type === "EXPENSE" && isCreditCardBillPayment) {
+    if (context.accountType === "CREDIT_CARD" && type === "REFUND" && /payment received|thank you|bill payment|card payment/i.test(description)) {
+      type = "TRANSFER";
+    }
+    if (context.accountType === "BANK" && ((type === "EXPENSE" && isCreditCardBillPayment) || /\btransfer\b|settlement|payment received/i.test(description))) {
       // Keep card-bill payments out of expense totals; matching the card-side credit is a later reconciliation step.
       type = "TRANSFER";
     }
     if (type === "INCOME" && isExplicitRefund) {
       type = "REFUND";
+    }
+
+    const isRecognizedIncome = /\b(salary|payroll|freelance|interest|int[. ]?pd|dividend|rent(?:al)? income|cashback|reward|business income|commission|invoice payment)\b/i.test(description);
+    if (context.accountType === "BANK" && type === "INCOME" && !isRecognizedIncome) {
+      return {
+        rowNumber, rawData, transactionDate, amount: amount.toFixed(2), transactionType: null,
+        description, balance: balanceValue === null ? null : balanceValue.toFixed(2),
+        balanceStatus: balanceValue === null ? "NOT_AVAILABLE" : "UNVERIFIABLE",
+        balanceDifference: null,
+        fingerprint: null, status: "PENDING", errorCode: "BANK_CREDIT_REVIEW",
+        errorMessage: "Unrecognized bank credit may be income, reimbursement or transfer. Confirm its source before importing.",
+      };
     }
 
     if (rawData._requiresManualReview === true) {
@@ -230,3 +279,5 @@ export function normalizeStatementRows(
     };
   });
 }
+
+

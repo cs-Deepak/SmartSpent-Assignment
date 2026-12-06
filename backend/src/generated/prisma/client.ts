@@ -57,6 +57,11 @@ export type Account = Prisma.AccountModel
  */
 export type Category = Prisma.CategoryModel
 /**
+ * Model CategoryRule
+ * 
+ */
+export type CategoryRule = Prisma.CategoryRuleModel
+/**
  * Model Statement
  * 
  */

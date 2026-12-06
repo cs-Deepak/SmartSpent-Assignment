@@ -82,14 +82,14 @@ analyticsRouter.get("/dashboard", async (req, res) => {
 
     const categoryMap = new Map<string, { categoryId: string | null; name: string; amount: number }>();
     for (const item of periodTransactions) {
-      if (item.type !== "EXPENSE") continue;
+      if (!["EXPENSE", "REFUND", "REVERSAL"].includes(item.type)) continue;
       const key = item.category?.id ?? "uncategorized";
       const current = categoryMap.get(key) ?? {
         categoryId: item.category?.id ?? null,
         name: item.category?.name ?? "Uncategorized",
         amount: 0,
       };
-      current.amount += money(item.amount);
+      current.amount += item.type === "EXPENSE" ? money(item.amount) : -money(item.amount);
       categoryMap.set(key, current);
     }
     const spendingByCategory = [...categoryMap.values()].sort((a, b) => b.amount - a.amount).slice(0, 6);
@@ -99,7 +99,7 @@ analyticsRouter.get("/dashboard", async (req, res) => {
       return { month: monthStart.toLocaleString("en-IN", { month: "short" }), income: 0, expense: 0, _start: monthStart };
     });
     const trendTransactions = await prisma.transaction.findMany({
-      where: { userId, transactionDate: { gte: trend[0]._start, lt: new Date(now.getFullYear(), now.getMonth() + 1, 1) }, type: { in: ["INCOME", "EXPENSE"] } },
+      where: { userId, transactionDate: { gte: trend[0]._start, lt: new Date(now.getFullYear(), now.getMonth() + 1, 1) }, type: { in: ["INCOME", "EXPENSE", "REFUND", "REVERSAL"] } },
       select: { type: true, amount: true, transactionDate: true },
     });
     for (const item of trendTransactions) {
@@ -108,6 +108,7 @@ analyticsRouter.get("/dashboard", async (req, res) => {
       if (monthIndex >= 0 && monthIndex < trend.length) {
         if (item.type === "INCOME") trend[monthIndex].income += money(item.amount);
         if (item.type === "EXPENSE") trend[monthIndex].expense += money(item.amount);
+        if (item.type === "REFUND" || item.type === "REVERSAL") trend[monthIndex].expense -= money(item.amount);
       }
     }
 
@@ -118,7 +119,8 @@ analyticsRouter.get("/dashboard", async (req, res) => {
         summary: {
           totalBalance: balance,
           monthlyIncome: totals.income,
-          monthlyExpense: totals.expense,
+          monthlyExpense: totals.expense - totals.refunds,
+          grossMonthlyExpense: totals.expense,
           netSavings: totals.income - totals.expense + totals.refunds,
           refundAndReversalTotal: totals.refunds,
           transfers: calculateUniqueTransferTotal(periodTransactions.filter((item) => item.type === "TRANSFER")),
@@ -189,17 +191,18 @@ analyticsRouter.get("/reports", async (req, res) => {
       if (month) {
         if (item.type === "INCOME") month.income += amount;
         if (item.type === "EXPENSE") month.expense += amount;
-        if (item.type === "REFUND" || item.type === "REVERSAL") month.refunds += amount;
+        if (item.type === "REFUND" || item.type === "REVERSAL") { month.refunds += amount; month.expense -= amount; }
       }
-      if (item.type === "EXPENSE") {
+      if (item.type === "EXPENSE" || item.type === "REFUND" || item.type === "REVERSAL") {
         const categoryKey = item.category?.id ?? "uncategorized";
         const current = categoryMap.get(categoryKey) ?? { categoryId: item.category?.id ?? null, name: item.category?.name ?? "Uncategorized", amount: 0 };
-        current.amount += amount;
+        current.amount += item.type === "EXPENSE" ? amount : -amount;
         categoryMap.set(categoryKey, current);
       }
       const account = accountMap.get(item.accountId) ?? { accountId: item.accountId, name: item.account.name, income: 0, expense: 0 };
       if (item.type === "INCOME") account.income += amount;
       if (item.type === "EXPENSE") account.expense += amount;
+      if (item.type === "REFUND" || item.type === "REVERSAL") account.expense -= amount;
       accountMap.set(item.accountId, account);
     }
     res.status(200).json({
@@ -208,7 +211,8 @@ analyticsRouter.get("/reports", async (req, res) => {
         period: { from, to },
         summary: {
           income: totals.income,
-          expenses: totals.expense,
+          expenses: totals.expense - totals.refunds,
+          grossExpenses: totals.expense,
           refunds: totals.refunds,
           netSavings: totals.income - totals.expense + totals.refunds,
           transfers: calculateUniqueTransferTotal(transactions.filter((item) => item.type === "TRANSFER")),

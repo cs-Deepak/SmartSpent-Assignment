@@ -11,6 +11,7 @@
 export type * from './models/User'
 export type * from './models/Account'
 export type * from './models/Category'
+export type * from './models/CategoryRule'
 export type * from './models/Statement'
 export type * from './models/StatementImportRow'
 export type * from './models/Transaction'

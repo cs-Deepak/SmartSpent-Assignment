@@ -132,6 +132,33 @@ accountsRouter.patch("/:id", async (req, res) => {
   }
 });
 
+accountsRouter.post("/:id/activate", async (req, res) => {
+  const id = z.string().uuid().safeParse(req.params.id);
+  if (!id.success) {
+    res.status(400).json({ success: false, message: "Invalid account ID." });
+    return;
+  }
+
+  try {
+    const existing = await prisma.account.findFirst({
+      where: { id: id.data, userId: req.authUserId! },
+    });
+    if (!existing) {
+      res.status(404).json({ success: false, message: "Account not found." });
+      return;
+    }
+
+    const account = await prisma.account.update({
+      where: { id: id.data },
+      data: { isActive: true },
+    });
+    res.status(200).json({ success: true, message: "Account activated successfully.", data: { account } });
+  } catch (error) {
+    console.error("Activating account failed:", error);
+    res.status(500).json({ success: false, message: "Unable to activate account." });
+  }
+});
+
 accountsRouter.delete("/:id", async (req, res) => {
   const id = z.string().uuid().safeParse(req.params.id);
   if (!id.success) {

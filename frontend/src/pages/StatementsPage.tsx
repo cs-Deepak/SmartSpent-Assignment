@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { AlertCircle, CheckCircle2, Clock3, CloudUpload, FileSpreadsheet, FileText, LoaderCircle, RefreshCw, ShieldCheck, Upload, X } from "lucide-react";
 import { apiRequest } from "../lib/api";
 
-type Account = { id: string; name: string; accountType: string };
+type Account = { id: string; name: string; institutionName?: string | null; accountType: string };
 type Statement = {
   id: string; originalName: string; fileSize: string;
+  detectedInstitution?: string | null; detectedAccountLast4?: string | null; detectedDateFormat?: string | null; detectionConfidence?: string | number | null; detectionStatus?: string; detectionDetails?: { reasons?: string[] } | null;
   status: "UPLOADED" | "PROCESSING" | "REVIEW_REQUIRED" | "COMPLETED" | "FAILED";
   errorMessage?: string | null; uploadedAt: string; totalRows: number;
   acceptedRows: number; rejectedRows: number; duplicateRows: number;
@@ -13,19 +14,39 @@ type Statement = {
 };
 type ImportRow = {
   id: string; rowNumber: number; normalizedDate?: string | null; amount?: string | null;
-  transactionType?: string | null; description?: string | null; status: string; errorMessage?: string | null;
+  transactionType?: string | null; description?: string | null; status: string; errorCode?: string | null; errorMessage?: string | null;
 };
 const labels: Record<string, string> = { UPLOADED: "Uploaded", PROCESSING: "Processing", REVIEW_REQUIRED: "Needs review", COMPLETED: "Imported", FAILED: "Failed", PENDING: "Pending", ACCEPTED: "Approved", REJECTED: "Rejected", DUPLICATE: "Duplicate", IMPORTED: "Imported" };
 const bytes = (n: string) => { const v = Number(n); return v < 1048576 ? (v / 1024).toFixed(1) + " KB" : (v / 1048576).toFixed(2) + " MB"; };
 const rupees = (n?: string | null) => n ? "₹" + Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
+const institutionAliases: Record<string, string[]> = {
+  "HDFC Bank": ["hdfc"],
+  "ICICI Bank": ["icici"],
+  "SBI Card": ["sbi card"],
+  "State Bank of India": ["state bank of india", "sbi"],
+  "Axis Bank": ["axis"],
+  "Kotak Mahindra Bank": ["kotak"],
+  "Punjab National Bank": ["punjab national bank", "pnb"],
+};
+function accountsForStatement(statement: Statement, accounts: Account[]) {
+  const aliases = institutionAliases[statement.detectedInstitution ?? ""] ?? [];
+  if (!aliases.length) return accounts;
+  const matches = accounts.filter((account) => {
+    const identity = `${account.institutionName ?? ""} ${account.name}`.toLocaleLowerCase("en-IN");
+    return aliases.some((alias) => identity.includes(alias));
+  });
+  return matches;
+}
 
 export default function StatementsPage() {
   const input = useRef<HTMLInputElement>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [statements, setStatements] = useState<Statement[]>([]);
-  const [accountId, setAccountId] = useState("");
-  const [dateFormat, setDateFormat] = useState("DMY");
-  const [file, setFile] = useState<File | null>(null);
+
+  const [statementOverrides, setStatementOverrides] = useState<Record<string, { accountId?: string; dateFormat?: string }>>({});
+
+  const [files, setFiles] = useState<File[]>([]);
+  const [uploadProgress, setUploadProgress] = useState({ completed: 0, total: 0 });
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState("");
@@ -51,11 +72,11 @@ export default function StatementsPage() {
       const list = results[0].data?.accounts ?? [];
       setAccounts(list);
       setStatements(results[1].data?.statements ?? []);
-      if (!accountId && list.length) setAccountId(list[0].id);
+
       setError("");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load statements."); }
     finally { if (!quiet) setLoading(false); }
-  }, [accountId]);
+  }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => {
@@ -71,35 +92,78 @@ export default function StatementsPage() {
     imported: statements.filter((s) => s.status === "COMPLETED").length,
   }), [statements]);
 
-  function chooseFile(candidate?: File) {
+  function chooseFiles(candidates: FileList | File[]) {
+    if (uploading) return;
     setError(""); setNotice("");
-    if (!candidate) return;
-    const ext = candidate.name.split(".").pop()?.toLowerCase();
-    if (!["csv", "xls", "xlsx", "pdf"].includes(ext ?? "")) { setFile(null); setError("Only CSV, XLS, XLSX and PDF files are supported."); return; }
-    if (candidate.size > 15 * 1024 * 1024) { setFile(null); setError("File size must not exceed 15 MB."); return; }
-    setFile(candidate);
+    const incoming = Array.from(candidates);
+    if (!incoming.length) return;
+    const accepted: File[] = [];
+    const rejected: string[] = [];
+    for (const candidate of incoming) {
+      const ext = candidate.name.split(".").pop()?.toLowerCase();
+      if (!["csv", "xls", "xlsx", "pdf"].includes(ext ?? "")) {
+        rejected.push(candidate.name + ": unsupported file type");
+        continue;
+      }
+      if (candidate.size > 15 * 1024 * 1024) {
+        rejected.push(candidate.name + ": exceeds 15 MB");
+        continue;
+      }
+      accepted.push(candidate);
+    }
+    const combined = [...files];
+    for (const candidate of accepted) {
+      const exists = combined.some((item) => item.name === candidate.name && item.size === candidate.size && item.lastModified === candidate.lastModified);
+      if (!exists && combined.length < 10) combined.push(candidate);
+      else if (!exists) rejected.push(candidate.name + ": maximum 10 files per batch");
+    }
+    setFiles(combined);
+    if (rejected.length) setError(rejected.join("; "));
   }
 
   async function upload(event: FormEvent) {
     event.preventDefault();
-    if (!file || !accountId) { setError("Choose a statement file and account first."); return; }
+    if (!files.length) { setError("Choose at least one statement file first."); return; }
     setUploading(true); setError(""); setNotice("");
-    try {
-      const body = new FormData(); body.append("statement", file); body.append("accountId", accountId);
-      const result = await apiRequest<{ statement: Statement }>("/statements/upload", { method: "POST", body });
-      setNotice(result.message ?? "Statement uploaded."); setFile(null);
-      if (input.current) input.current.value = "";
+    setUploadProgress({ completed: 0, total: files.length });
+    const failures: string[] = [];
+    const failedFiles: File[] = [];
+    const batchFiles = [...files];
+    let succeeded = 0;
+    for (let index = 0; index < batchFiles.length; index += 1) {
+      const currentFile = batchFiles[index];
+      try {
+        const body = new FormData();
+        body.append("statement", currentFile);
+
+        await apiRequest<{ statement: Statement }>("/statements/upload", { method: "POST", body });
+        succeeded += 1;
+      } catch (e) {
+        failedFiles.push(currentFile);
+        failures.push(currentFile.name + ": " + (e instanceof Error ? e.message : "Upload failed."));
+      } finally {
+        setUploadProgress({ completed: index + 1, total: batchFiles.length });
+      }
+    }
+    setUploading(false);
+    setFiles(failedFiles);
+    if (!failedFiles.length && input.current) input.current.value = "";
+    if (succeeded) {
+      setNotice(succeeded + " of " + batchFiles.length + " statement file(s) uploaded successfully.");
       await refresh(true);
-    } catch (e) { setError(e instanceof Error ? e.message : "Upload failed."); }
-    finally { setUploading(false); }
+    }
+    if (failures.length) setError(failures.join("\n"));
+    if (!succeeded && !failures.length) setError("No files were uploaded.");
   }
 
   async function process(statement: Statement) {
-    const selected = statement.account?.id ?? accountId;
-    if (!selected) { setError("Select an account before processing."); return; }
+    const selectedAccountId = statementOverrides[statement.id]?.accountId ?? statement.account?.id ?? "";
+    const selectedDateFormat = statementOverrides[statement.id]?.dateFormat ?? statement.detectedDateFormat ?? "";
+    if (!selectedAccountId) { setError("Select the correct account for " + statement.originalName + " before processing."); return; }
+    if (!selectedDateFormat) { setError("Confirm the date format for " + statement.originalName + " before processing."); return; }
     setBusy(statement.id); setError(""); setNotice("");
     try {
-      const result = await apiRequest("/statements/" + statement.id + "/process", { method: "POST", body: JSON.stringify({ accountId: selected, dateFormat }) });
+      const result = await apiRequest("/statements/" + statement.id + "/process", { method: "POST", body: JSON.stringify({ accountId: selectedAccountId, dateFormat: selectedDateFormat }) });
       setNotice(result.message ?? "Statement queued for processing."); await refresh(true);
     } catch (e) { setError(e instanceof Error ? e.message : "Processing could not start."); }
     finally { setBusy(""); }
@@ -134,6 +198,21 @@ export default function StatementsPage() {
       await apiRequest("/statements/" + active.id + "/rows/" + edit.id, { method: "PATCH", body: JSON.stringify({ transactionDate: new Date(editDate + "T12:00:00").toISOString(), amount: Number(editAmount), transactionType: editType, description: editDescription }) });
       setEdit(null); await review(active); await refresh(true); setNotice("Statement row updated.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not update row."); }
+    finally { setBusy(""); }
+  }
+
+  async function resolvePossibleDuplicate(row: ImportRow, decision: "DUPLICATE" | "KEEP") {
+    if (!active) return;
+    setBusy(row.id); setError(""); setNotice("");
+    try {
+      const result = await apiRequest("/statements/" + active.id + "/rows/" + row.id + "/resolve-duplicate", {
+        method: "PATCH",
+        body: JSON.stringify({ decision }),
+      });
+      setNotice(result.message ?? (decision === "DUPLICATE" ? "Duplicate confirmed." : "Transaction approved."));
+      await review(active);
+      await refresh(true);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not resolve this possible duplicate."); }
     finally { setBusy(""); }
   }
 
@@ -180,40 +259,26 @@ export default function StatementsPage() {
 
     <div className="statement-content-grid">
       <section className="statement-panel upload-panel">
-        <div className="panel-heading"><div><h2>Upload statement</h2><p>Import a bank or credit-card statement file.</p></div><span className="panel-icon"><CloudUpload size={19} /></span></div>
+        <div className="panel-heading"><div><h2>Upload statement</h2><p>Add multiple files. SmartSpend detects each bank and date format independently.</p></div><span className="panel-icon"><CloudUpload size={19} /></span></div>
         <form onSubmit={upload}>
           <div className={"statement-dropzone" + (dragging ? " dragging" : "")}
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
-            onDrop={(e) => { e.preventDefault(); setDragging(false); chooseFile(e.dataTransfer.files[0]); }}>
-            <input ref={input} type="file" accept=".csv,.xls,.xlsx,.pdf" onChange={(e) => chooseFile(e.target.files?.[0])} />
+            onDrop={(e) => { e.preventDefault(); setDragging(false); chooseFiles(e.dataTransfer.files); }}>
+            <input ref={input} type="file" accept=".csv,.xls,.xlsx,.pdf" multiple disabled={uploading} onChange={(e) => { if (e.target.files) chooseFiles(e.target.files); e.currentTarget.value = ""; }} />
             <span className="upload-cloud-icon"><Upload size={23} /></span>
-            <strong>Drag and drop your file here</strong><span className="dropzone-muted">or</span>
-            <button type="button" className="browse-button" onClick={() => input.current?.click()}>Browse files</button>
-            <small>CSV, XLS, XLSX or PDF · Maximum 15 MB</small>
+            <strong>Drag and drop multiple files here</strong><span className="dropzone-muted">or</span>
+            <button type="button" className="browse-button" disabled={uploading} onClick={() => input.current?.click()}>Browse files</button>
+            <small>CSV, XLS, XLSX or PDF · Up to 10 files · 15 MB each</small>
           </div>
-          {file && <div className="selected-file"><FileSpreadsheet size={19} /><div><strong>{file.name}</strong><small>{bytes(String(file.size))}</small></div><button type="button" onClick={() => { setFile(null); if (input.current) input.current.value = ""; }}><X size={16} /></button></div>}
-          <div className="upload-fields">
-            <label>
-              Bank / credit-card account
-              <select value={accountId} onChange={(e) => setAccountId(e.target.value)} disabled={!accounts.length}>
-                <option value="">{accounts.length ? "Choose an account" : "No accounts added yet"}</option>
-                {accounts.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.accountType.replace("_", " ")}</option>)}
-              </select>
-              <small className="field-hint">{accounts.length ? "Choose the account whose statement you are uploading." : "Add a bank or credit-card account first. Then it will appear here."}</small>
-            </label>
-            <label>
-              Statement date format
-              <select value={dateFormat} onChange={(e) => setDateFormat(e.target.value)}>
-                <option value="DMY">DD / MM / YYYY (05/12/2026)</option>
-                <option value="MDY">MM / DD / YYYY (12/05/2026)</option>
-                <option value="YMD">YYYY / MM / DD (2026/12/05)</option>
-              </select>
-              <small className="field-hint">Select the order used in your statement. Indian bank statements usually use DD/MM/YYYY.</small>
-            </label>
-          </div>
-          {!accounts.length && <div className="inline-hint"><AlertCircle size={15} /> No account is linked yet, so upload is disabled until you add one.</div>}
-          <button className="upload-submit" type="submit" disabled={uploading || !file || !accountId}>{uploading ? <><LoaderCircle className="spin" size={17} /> Uploading...</> : <><Upload size={16} /> Upload statement</>}</button>
+          {files.length > 0 && <div className="selected-files-list">
+            <div className="selected-files-heading"><strong>{files.length} file(s) selected</strong><button type="button" disabled={uploading} onClick={() => setFiles([])}>Clear all</button></div>
+            {files.map((selectedFile, index) => <div className="selected-file" key={selectedFile.name + selectedFile.size + selectedFile.lastModified}><FileSpreadsheet size={19} /><div><strong>{selectedFile.name}</strong><small>{bytes(String(selectedFile.size))}</small></div><button type="button" disabled={uploading} aria-label={"Remove " + selectedFile.name} onClick={() => setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))}><X size={16} /></button></div>)}
+            {uploading && <small className="upload-progress-text">Uploading {uploadProgress.completed} of {uploadProgress.total} files…</small>}
+          </div>}
+          <div className="inline-hint"><ShieldCheck size={15} /> Each file is detected independently. If its account or date format cannot be confirmed, choose those details on that file's row before processing.</div>
+          {!accounts.length && <div className="inline-hint"><AlertCircle size={15} /> Add at least one account before uploading statements.</div>}
+          <button className="upload-submit" type="submit" disabled={uploading || !files.length || !accounts.length}>{uploading ? <><LoaderCircle className="spin" size={17} /> Uploading {uploadProgress.completed}/{uploadProgress.total}...</> : <><Upload size={16} /> Upload {files.length ? files.length + " statements" : "statements"}</>}</button>
         </form>
         <div className="upload-security"><ShieldCheck size={15} /> Your files are private. Duplicate files are detected automatically.</div>
       </section>
@@ -221,7 +286,7 @@ export default function StatementsPage() {
       <section className="statement-panel guide-panel">
         <div className="panel-heading"><div><h2>How it works</h2><p>Your statement stays under your control.</p></div></div>
         <div className="workflow-list">
-          <div className="workflow-step"><span>01</span><div><strong>Upload your file</strong><p>Add a PDF, Excel or CSV statement and select its account.</p></div></div>
+          <div className="workflow-step"><span>01</span><div><strong>Upload your file</strong><p>Confirm account and date only when automatic detection needs your help.</p></div></div>
           <div className="workflow-step"><span>02</span><div><strong>Process transactions</strong><p>SmartSpend extracts and checks transaction rows in the background.</p></div></div>
           <div className="workflow-step"><span>03</span><div><strong>Review and correct</strong><p>Check dates, amounts, duplicates and running-balance warnings.</p></div></div>
           <div className="workflow-step"><span>04</span><div><strong>Import when ready</strong><p>Only approved rows are added to your transaction history.</p></div></div>
@@ -236,8 +301,32 @@ export default function StatementsPage() {
         {loading ? <tr><td colSpan={6} className="table-empty"><LoaderCircle className="spin" /> Loading statements...</td></tr> :
           !statements.length ? <tr><td colSpan={6} className="table-empty"><FileText size={22} /><strong>No statements yet</strong><span>Upload your first bank statement above.</span></td></tr> :
           statements.map((s) => <tr key={s.id}>
-            <td><div className="statement-file-cell"><span className="file-type-icon">{s.originalName.toLowerCase().endsWith(".pdf") ? <FileText size={18} /> : <FileSpreadsheet size={18} />}</span><div><strong>{s.originalName}</strong><small>{bytes(s.fileSize)}</small></div></div></td>
-            <td>{s.account?.name ?? "Not assigned"}</td><td>{new Date(s.uploadedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</td>
+            <td><div className="statement-file-cell"><span className="file-type-icon">{s.originalName.toLowerCase().endsWith(".pdf") ? <FileText size={18} /> : <FileSpreadsheet size={18} />}</span><div><strong>{s.originalName}</strong><small>{bytes(s.fileSize)}</small>{s.status === "FAILED" && s.errorMessage && <small className="statement-failure-reason" title={s.errorMessage}>{s.errorMessage}</small>}</div></div></td>
+            <td>
+              {(s.status === "UPLOADED" || s.status === "FAILED") ? <div className="statement-setup-cell">
+                <div className="statement-detected-provider">
+                  <strong>{s.detectedInstitution ?? "Bank/provider not detected"}</strong>
+                  {s.detectedAccountLast4 && <small>Account ending ···· {s.detectedAccountLast4}</small>}
+                  <span className={"detection-badge " + (s.detectionStatus === "AUTO_MATCHED" ? "is-matched" : "needs-confirmation")}>{s.detectionStatus === "AUTO_MATCHED" ? "Auto-detected" : "Confirmation needed"}</span>
+                </div>
+                <label className="statement-select-field"><span>Account to use</span>
+                  <select aria-label={`Account for ${s.originalName}`} value={statementOverrides[s.id]?.accountId ?? (s.detectionStatus === "AUTO_MATCHED" ? s.account?.id ?? "" : "")} onChange={(e) => setStatementOverrides((old) => ({ ...old, [s.id]: { ...old[s.id], accountId: e.target.value } }))}>
+                    <option value="">Choose a saved account</option>
+                    {accountsForStatement(s, accounts).map((a) => <option key={a.id} value={a.id}>{a.name} · {a.accountType.replaceAll("_", " ")}</option>)}
+                  </select>
+                </label>
+                {s.detectedInstitution && institutionAliases[s.detectedInstitution] && accountsForStatement(s, accounts).length === 0 && <small className="statement-account-warning">No saved account matches {s.detectedInstitution}. Add the correct account before processing.</small>}
+                <label className="statement-select-field"><span>Statement date format</span>
+                  <select aria-label={`Date format for ${s.originalName}`} value={statementOverrides[s.id]?.dateFormat ?? s.detectedDateFormat ?? ""} onChange={(e) => setStatementOverrides((old) => ({ ...old, [s.id]: { ...old[s.id], dateFormat: e.target.value } }))}>
+                    <option value="">Choose date format</option><option value="DMY">DD/MM/YYYY (India)</option><option value="MDY">MM/DD/YYYY</option><option value="YMD">YYYY-MM-DD</option>
+                  </select>
+                </label>
+                {s.detectionDetails?.reasons?.map((reason, i) => <small className="statement-failure-reason" key={i}>{reason}</small>)}
+              </div> : <div className="statement-account-summary">
+                <strong>{s.account?.name ?? s.detectedInstitution ?? "Not detected"}</strong>
+                {s.detectedAccountLast4 && <small>···· {s.detectedAccountLast4}</small>}
+              </div>}
+            </td><td>{new Date(s.uploadedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</td>
             <td>{s.totalRows || "—"}</td><td><span className={"status-pill status-" + s.status.toLowerCase()}>{s.status === "PROCESSING" && <LoaderCircle className="spin" size={12} />}{labels[s.status]}</span></td>
             <td>{s.status === "UPLOADED" || s.status === "FAILED" ? <button className="small-primary" disabled={busy === s.id} onClick={() => void process(s)}>{busy === s.id ? "Starting..." : "Process"}</button> : s.status === "REVIEW_REQUIRED" ? <button className="small-primary" onClick={() => void review(s)}>Review</button> : s.status === "COMPLETED" ? <span className="completed-action">✓ Imported</span> : <span className="muted-action">In progress</span>}</td>
           </tr>)}
@@ -251,7 +340,7 @@ export default function StatementsPage() {
         {mismatch && <div className="mismatch-banner"><AlertCircle size={18} /><div><strong>Running balance mismatch detected</strong><p>Review rows. Import remains blocked until you acknowledge this mismatch.</p></div><button onClick={() => setAckOpen(true)}>Acknowledge</button></div>}
         <div className="review-toolbar"><strong>Extracted transactions</strong><select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="ALL">All rows</option><option value="PENDING">Pending</option><option value="ACCEPTED">Approved</option><option value="REJECTED">Rejected</option><option value="DUPLICATE">Duplicates</option><option value="IMPORTED">Imported</option></select></div>
         {rowsLoading ? <div className="review-loading"><LoaderCircle className="spin" /> Loading rows...</div> : <div className="review-table-wrap"><table className="review-table"><thead><tr><th>DATE</th><th>DESCRIPTION</th><th>TYPE</th><th>AMOUNT</th><th>STATUS</th><th /></tr></thead><tbody>
-          {!filteredRows.length ? <tr><td colSpan={6} className="table-empty">No rows in this filter.</td></tr> : filteredRows.map((r) => <tr key={r.id}><td>{r.normalizedDate ? new Date(r.normalizedDate).toLocaleDateString("en-IN") : "—"}</td><td><strong>{r.description ?? "—"}</strong>{r.errorMessage && <small className="row-error">{r.errorMessage}</small>}</td><td>{r.transactionType ?? "—"}</td><td>{rupees(r.amount)}</td><td><span className={"status-pill status-" + r.status.toLowerCase()}>{labels[r.status] ?? r.status}</span></td><td>{["PENDING", "ACCEPTED", "REJECTED"].includes(r.status) && <button className="row-edit-button" onClick={() => beginEdit(r)}>Edit</button>}</td></tr>)}
+          {!filteredRows.length ? <tr><td colSpan={6} className="table-empty">No rows in this filter.</td></tr> : filteredRows.map((r) => <tr key={r.id}><td>{r.normalizedDate ? new Date(r.normalizedDate).toLocaleDateString("en-IN") : "—"}</td><td><strong>{r.description ?? "—"}</strong>{r.errorMessage && <small className="row-error">{r.errorMessage}</small>}</td><td>{r.transactionType ?? "—"}</td><td>{rupees(r.amount)}</td><td><span className={"status-pill status-" + r.status.toLowerCase()}>{labels[r.status] ?? r.status}</span></td><td>{r.errorCode === "POSSIBLE_DUPLICATE" ? <div className="row-resolve-actions"><button className="row-edit-button" disabled={busy === r.id} onClick={() => void resolvePossibleDuplicate(r, "DUPLICATE")}>Confirm duplicate</button><button className="row-edit-button" disabled={busy === r.id} onClick={() => void resolvePossibleDuplicate(r, "KEEP")}>Keep both</button></div> : ["PENDING", "ACCEPTED", "REJECTED"].includes(r.status) && <button className="row-edit-button" onClick={() => beginEdit(r)}>Edit</button>}</td></tr>)}
         </tbody></table></div>}
         <div className="review-footer"><span>Only approved rows are imported. Pending rows stay out of transaction history.</span><button className="upload-submit review-import" disabled={busy === active.id || mismatch || active.acceptedRows === 0} onClick={() => void importRows()}>{busy === active.id ? "Importing..." : "Import approved rows"}</button></div>
       </section>
@@ -273,3 +362,7 @@ export default function StatementsPage() {
     </form></div>}
   </div>;
 }
+
+
+
+

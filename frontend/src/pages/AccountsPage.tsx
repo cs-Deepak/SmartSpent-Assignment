@@ -23,7 +23,8 @@ const types = [
 export default function AccountsPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
 
-  const [showInactive, setShowInactive] = useState(false);
+  // Include deactivated accounts by default so they remain visible with an Inactive status.
+  const [showInactive, setShowInactive] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -71,6 +72,14 @@ export default function AccountsPage() {
     } catch (err) { toast.error(err instanceof Error ? err.message : "Could not deactivate account."); }
   }
 
+  async function activate(account: Account) {
+    if (!window.confirm(`Activate "${account.name}" again? It will be included in active account balances.`)) return;
+    try {
+      await apiRequest(`/accounts/${account.id}/activate`, { method: "POST" });
+      toast.success("Account activated successfully."); await load();
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Could not activate account."); }
+  }
+
   return <div className="accounts-page">
     <div className="accounts-heading">
       <div><span className="preview-kicker">YOUR MONEY SOURCES</span><h1>Accounts</h1><p>Manage bank accounts, cards, cash and digital wallets.</p></div>
@@ -96,7 +105,7 @@ export default function AccountsPage() {
           <span className="account-card-type">{type.label}</span><h3>{account.name}</h3>
           <p>{account.institutionName || "Institution not specified"}{account.accountNumberLast4 ? ` · •••• ${account.accountNumberLast4}` : ""}</p>
           <div className="account-card-balance"><span>{account.accountType === "CREDIT_CARD" ? "Tracked card balance*" : "Tracked balance"}</span><strong>{money(account.trackedBalance, account.currency)}</strong></div>
-          <div className="account-card-footer"><small>Opening: {money(Number(account.openingBalance), account.currency)}</small><div><button type="button" title="Edit account" onClick={() => openEdit(account)}><Pencil size={14}/></button>{account.isActive && <button type="button" title="Deactivate account" onClick={() => deactivate(account)}><Power size={14}/></button>}</div></div>
+          <div className="account-card-footer"><small>Opening: {money(Number(account.openingBalance), account.currency)}</small><div><button type="button" title="Edit account" onClick={() => openEdit(account)}><Pencil size={14}/></button>{account.isActive ? <button type="button" title="Deactivate account" onClick={() => deactivate(account)}><Power size={14}/></button> : <button type="button" title="Activate account" onClick={() => activate(account)}><Power size={14}/></button>}</div></div>
         </article>;
       })}
     </div> : <div className="accounts-empty"><Wallet size={25}/><strong>No accounts added yet</strong><span>Add your first bank account or credit card to start tracking money.</span><button type="button" className="account-primary" onClick={openCreate}><Plus size={15}/> Add your first account</button></div>}

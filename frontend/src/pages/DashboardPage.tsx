@@ -34,8 +34,10 @@ const currency = (value: number | string) => new Intl.NumberFormat("en-IN", {
 }).format(Number(value || 0));
 const dateLabel = (value: string) => new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(value));
 const periodOptions = [
+  { label: "Last 6 months", value: "last6Months" },
   { label: "This month", value: "month" },
   { label: "Last month", value: "lastMonth" },
+  { label: "All time", value: "allTime" },
 ];
 
 function getRange(period: string) {
@@ -43,11 +45,17 @@ function getRange(period: string) {
   if (period === "lastMonth") {
     return { from: new Date(now.getFullYear(), now.getMonth() - 1, 1), to: new Date(now.getFullYear(), now.getMonth(), 1) };
   }
+  if (period === "allTime") {
+    return { from: new Date(2000, 0, 1), to: new Date(now.getFullYear(), now.getMonth() + 1, 1) };
+  }
+  if (period === "last6Months") {
+    return { from: new Date(now.getFullYear(), now.getMonth() - 5, 1), to: new Date(now.getFullYear(), now.getMonth() + 1, 1) };
+  }
   return { from: new Date(now.getFullYear(), now.getMonth(), 1), to: new Date(now.getFullYear(), now.getMonth() + 1, 1) };
 }
 
 export default function DashboardPage() {
-  const [period, setPeriod] = useState("month");
+  const [period, setPeriod] = useState("last6Months");
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");

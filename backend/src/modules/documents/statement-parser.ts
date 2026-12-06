@@ -9,7 +9,7 @@ import { createWorker } from "tesseract.js";
 export type RawStatementRow = Record<string, unknown>;
 
 const MAX_ROWS = 50_000;
-const HEADER_SCAN_LIMIT = 20;
+const HEADER_SCAN_LIMIT = 30;
 
 const pdfGlobals = globalThis as unknown as Record<string, unknown>;
 pdfGlobals.DOMMatrix ??= DOMMatrix;
@@ -17,8 +17,8 @@ pdfGlobals.ImageData ??= ImageData;
 pdfGlobals.Path2D ??= Path2D;
 
 const HEADER_ALIASES = {
-  date: ["date", "transaction date", "txn date", "posting date", "value date", "trans date"],
-  description: ["description", "narration", "particulars", "details", "transaction details", "remarks"],
+  date: ["date", "transaction date", "txn date", "posting date", "value date", "trans date", "created at"],
+  description: ["description", "narration", "particulars", "details", "transaction details", "remarks", "notes"],
   debit: ["debit", "withdrawal", "withdrawals", "dr", "paid out", "money out"],
   credit: ["credit", "deposit", "deposits", "cr", "paid in", "money in"],
   amount: ["amount", "transaction amount", "txn amount"],
@@ -37,6 +37,7 @@ function normalizeHeader(value: unknown): string {
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[₹]/g, " ")
+    .replace(/\s*\(inr\s*\)\s*/gi, " ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
     .replace(/\s+/g, " ");
@@ -102,7 +103,8 @@ async function parseCsvFile(filePath: string): Promise<RawStatementRow[]> {
     text = new TextDecoder("utf-16be", { fatal: true }).decode(buffer.subarray(2));
   } else {
     if (buffer.includes(0)) throw new Error("CSV file contains binary data and cannot be read as text.");
-    text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(buffer); }
+    catch { text = new TextDecoder("windows-1252").decode(buffer); }
   }
   let lastError: unknown;
   for (const delimiter of [",", ";", "\t", "|"]) {
@@ -129,7 +131,7 @@ async function parseExcelFile(filePath: string): Promise<RawStatementRow[]> {
   const buffer = await readFile(filePath);
   const workbook = XLSX.read(buffer, {
     type: "buffer",
-    cellDates: true,
+    cellDates: false,
     raw: true,
     bookVBA: false,
     bookFiles: false,
@@ -137,7 +139,7 @@ async function parseExcelFile(filePath: string): Promise<RawStatementRow[]> {
     WTF: true,
   });
 
-  for (const sheetName of workbook.SheetNames.slice(0, 10)) {
+  for (const sheetName of workbook.SheetNames) {
     const sheet = workbook.Sheets[sheetName];
     if (!sheet) continue;
     const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
@@ -154,7 +156,7 @@ async function parseExcelFile(filePath: string): Promise<RawStatementRow[]> {
     }
   }
 
-  throw new Error("No worksheet with a recognizable transaction table was found in the first 10 sheets.");
+  throw new Error("No worksheet with a recognizable transaction table was found in the workbook.");
 }
 
 interface PdfTextItem {
@@ -185,6 +187,10 @@ function parseOcrTable(text: string): RawStatementRow[] {
     else if (/debit|withdraw|paid out/.test(value)) key = "Debit";
     else if (/credit|deposit|paid in/.test(value)) key = "Credit";
     else if (/^balanc/.test(value)) key = "Balance";
+    else if (/^type$|^dr cr$|^transaction type$/.test(value)) key = "Type";
+    else if (/^reference$|^ref( no)?$/.test(value)) key = "Reference";
+    else if (/^card$|^card number$/.test(value)) key = "Card";
+    else if (/^currency$/.test(value)) key = "Currency";
     else if (/amount/.test(value)) key = "Amount";
     if (key && !columns.some((column) => column.key === key)) {
       columns.push({ start: token.index ?? 0, key });
@@ -198,7 +204,7 @@ function parseOcrTable(text: string): RawStatementRow[] {
   }
 
   const rows: RawStatementRow[] = [];
-  const datePattern = /(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})/;
+  const datePattern = /(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})/;
   const moneyPattern = /-?\(?[₹$€£]?\s*\d[\d,]*\.\d{1,2}\)?/g;
   for (const line of lines.slice(headerIndex + 1)) {
     const dateMatch = datePattern.exec(line);
@@ -241,7 +247,7 @@ async function parsePdfWithOcr(filePath: string, pageCount: number): Promise<Raw
 
   const loadingTask = getDocument({
     data: new Uint8Array(await readFile(filePath)),
-    useSystemFonts: false,
+    useSystemFonts: true,
   });
   const pdf = await loadingTask.promise;
   const worker = await createWorker("eng", 1, {
@@ -284,7 +290,7 @@ async function parsePdfWithOcr(filePath: string, pageCount: number): Promise<Raw
 async function parsePdfFile(filePath: string): Promise<RawStatementRow[]> {
   const loadingTask = getDocument({
     data: new Uint8Array(await readFile(filePath)),
-    useSystemFonts: false,
+    useSystemFonts: true,
   });
 
   const pdf = await loadingTask.promise;
@@ -334,6 +340,10 @@ async function parsePdfFile(filePath: string): Promise<RawStatementRow[]> {
           else if (/credit|deposit|paid in|money in/.test(label)) key = "Credit";
           else if (/balance/.test(label)) key = "Balance";
           else if (/^amount|txn amount|transaction amount/.test(label)) key = "Amount";
+          else if (/^type$|^dr cr$|^transaction type$/.test(label)) key = "Type";
+          else if (/^reference$|^ref( no)?$|^reference no$/.test(label)) key = "Reference";
+          else if (/^card$|^card number$/.test(label)) key = "Card";
+          else if (/^currency$/.test(label)) key = "Currency";
           if (key && !candidateColumns.some((column) => column.key === key)) {
             candidateColumns.push({ x: item.x, key });
           }
@@ -368,7 +378,7 @@ async function parsePdfFile(filePath: string): Promise<RawStatementRow[]> {
         for (const [key, values] of cells) row[key] = values.join(" ").trim();
         const dateValue = String(row.Date ?? "").trim();
         const descriptionValue = String(row.Description ?? "").trim();
-        if (!dateValue || !/\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2}/.test(dateValue)) continue;
+        if (!dateValue || !/(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})/.test(dateValue)) continue;
         if (!descriptionValue) continue;
         result.push(row);
         if (result.length > MAX_ROWS) {
@@ -385,6 +395,41 @@ async function parsePdfFile(filePath: string): Promise<RawStatementRow[]> {
   } finally {
     await loadingTask.destroy();
   }
+}
+
+export async function extractStatementMetadataText(filePath: string): Promise<string> {
+  const extension = path.extname(filePath).toLowerCase();
+  const buffer = await readFile(filePath);
+  if (extension === ".csv") {
+    if (buffer[0] === 0xff && buffer[1] === 0xfe) return new TextDecoder("utf-16le").decode(buffer.subarray(2));
+    if (buffer[0] === 0xfe && buffer[1] === 0xff) return new TextDecoder("utf-16be").decode(buffer.subarray(2));
+    try { return new TextDecoder("utf-8", { fatal: true }).decode(buffer); }
+    catch { return new TextDecoder("windows-1252").decode(buffer); }
+  }
+  if (extension === ".xlsx" || extension === ".xls") {
+    const workbook = XLSX.read(buffer, { type: "buffer", cellDates: false, raw: true, bookVBA: false, bookFiles: false, sheetRows: 100 });
+    return workbook.SheetNames.map((name) => {
+      const sheet = workbook.Sheets[name];
+      return sheet ? XLSX.utils.sheet_to_csv(sheet) : "";
+    }).join("\n").slice(0, 50_000);
+  }
+  if (extension === ".pdf") {
+    const loadingTask = getDocument({ data: new Uint8Array(buffer), useSystemFonts: true });
+    const pdf = await loadingTask.promise;
+    try {
+      const pages: string[] = [];
+      for (let pageNumber = 1; pageNumber <= Math.min(pdf.numPages, 3); pageNumber += 1) {
+        const page = await pdf.getPage(pageNumber);
+        const content = await page.getTextContent();
+        pages.push(content.items.map((item) => String((item as PdfTextItem).str ?? "")).join(" "));
+        page.cleanup();
+      }
+      return pages.join("\n").slice(0, 50_000);
+    } finally {
+      await loadingTask.destroy();
+    }
+  }
+  return "";
 }
 
 export async function extractStatement(filePath: string): Promise<ExtractedStatement> {
@@ -418,3 +463,7 @@ export async function extractStatement(filePath: string): Promise<ExtractedState
       : [],
   };
 }
+
+
+
+

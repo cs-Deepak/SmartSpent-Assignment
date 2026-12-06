@@ -5,6 +5,7 @@ import { extractStatement } from "./statement-parser.js";
 import { normalizeStatementRows } from "./statement-normalizer.js";
 import { reconcileRunningBalances } from "./balance-reconciliation.js";
 import { createNotification } from "../notifications/notification.service.js";
+import { identifyKnownMerchant, suggestMerchantCategory } from "../categories/merchant-categorization.js";
 
 const uploadDirectory = path.resolve(process.env.STATEMENT_UPLOAD_DIR ?? path.join(process.cwd(), "uploads", "statements"));
 
@@ -61,12 +62,70 @@ export async function processStatementJob(job: ProcessStatementJob): Promise<voi
     }
 
     const extracted = await extractStatement(absolutePath);
+    const userRules = await prisma.categoryRule.findMany({
+      where: { userId },
+      include: { category: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+    });
+    const customRules = userRules.map((rule) => ({ categoryName: rule.category.name, aliases: [rule.keyword] }));
     const normalized = normalizeStatementRows(extracted.rows, {
       userId,
       accountId: account.id,
       accountType: account.accountType,
       dateFormat: job.dateFormat,
     });
+
+    // Do not silently import unknown merchants without a defensible category suggestion.
+    for (const row of normalized) {
+      if (row.status !== "ACCEPTED" || !["EXPENSE", "REFUND", "REVERSAL"].includes(row.transactionType ?? "")) continue;
+      if (!suggestMerchantCategory(row.description ?? "", customRules)) {
+        row.status = "PENDING";
+        row.fingerprint = null;
+        row.errorCode = "CATEGORY_REVIEW_REQUIRED";
+        row.errorMessage = "No confident category rule matches this merchant. Review the transaction before importing it.";
+      }
+    }
+
+    // A same-day, same-amount, same-known-merchant charge on another account is a possible
+    // cross-account duplicate, not an automatic duplicate. Keep it pending for the user.
+    const possibleDuplicateRows = normalized.filter((row) =>
+      row.status === "ACCEPTED" && row.transactionDate && row.amount && row.transactionType === "EXPENSE" &&
+      identifyKnownMerchant(row.description ?? "") !== null,
+    );
+    if (possibleDuplicateRows.length) {
+      const dates = possibleDuplicateRows.map((row) => row.transactionDate!.getTime());
+      const start = new Date(Math.min(...dates));
+      start.setUTCHours(0, 0, 0, 0);
+      const end = new Date(Math.max(...dates));
+      end.setUTCHours(24, 0, 0, 0);
+      const amounts = [...new Set(possibleDuplicateRows.map((row) => row.amount!))];
+      const candidates = await prisma.transaction.findMany({
+        where: {
+          userId,
+          accountId: { not: account.id },
+          type: "EXPENSE",
+          amount: { in: amounts },
+          transactionDate: { gte: start, lt: end },
+        },
+        select: { amount: true, transactionDate: true, description: true },
+      });
+      for (const row of possibleDuplicateRows) {
+        const merchant = identifyKnownMerchant(row.description ?? "");
+        const dateKey = row.transactionDate!.toISOString().slice(0, 10);
+        const match = candidates.some((candidate) =>
+          Number(candidate.amount.toString()) === Number(row.amount) &&
+          candidate.transactionDate.toISOString().slice(0, 10) === dateKey &&
+          identifyKnownMerchant(candidate.description) === merchant,
+        );
+        if (match) {
+          row.status = "PENDING";
+          row.fingerprint = null;
+          row.errorCode = "POSSIBLE_DUPLICATE";
+          row.errorMessage = "The same known merchant, amount and date already appear on another account. Confirm whether this is a duplicate or a separate payment.";
+        }
+      }
+    }
+
     const balanceReconciliation = reconcileRunningBalances(normalized, account.accountType);
 
     // Clear any partial staging data from an interrupted previous attempt.
@@ -162,7 +221,7 @@ export async function processStatementJob(job: ProcessStatementJob): Promise<voi
       userId,
       type: "STATEMENT_FAILED",
       title: "Statement processing failed",
-      message: "We could not process your statement. Open Statements to review the error and retry.",
+      message: `Statement processing failed: ${message.slice(0, 300)}. Open Statements to review the details and retry.`,
       link: "/statements",
       idempotencyKey: `statement:${statementId}:FAILED`,
     }).catch((notificationError) => console.error("Could not create failure notification:", notificationError));

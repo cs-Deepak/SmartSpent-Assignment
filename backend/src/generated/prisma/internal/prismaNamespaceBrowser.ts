@@ -54,6 +54,7 @@ export const ModelName = {
   User: 'User',
   Account: 'Account',
   Category: 'Category',
+  CategoryRule: 'CategoryRule',
   Statement: 'Statement',
   StatementImportRow: 'StatementImportRow',
   Transaction: 'Transaction',
@@ -119,6 +120,18 @@ export const CategoryScalarFieldEnum = {
 export type CategoryScalarFieldEnum = (typeof CategoryScalarFieldEnum)[keyof typeof CategoryScalarFieldEnum]
 
 
+export const CategoryRuleScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  categoryId: 'categoryId',
+  keyword: 'keyword',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type CategoryRuleScalarFieldEnum = (typeof CategoryRuleScalarFieldEnum)[keyof typeof CategoryRuleScalarFieldEnum]
+
+
 export const StatementScalarFieldEnum = {
   id: 'id',
   userId: 'userId',
@@ -129,6 +142,12 @@ export const StatementScalarFieldEnum = {
   fileSize: 'fileSize',
   fileHash: 'fileHash',
   dateFormat: 'dateFormat',
+  detectedInstitution: 'detectedInstitution',
+  detectedAccountLast4: 'detectedAccountLast4',
+  detectedDateFormat: 'detectedDateFormat',
+  detectionConfidence: 'detectionConfidence',
+  detectionStatus: 'detectionStatus',
+  detectionDetails: 'detectionDetails',
   status: 'status',
   errorMessage: 'errorMessage',
   totalRows: 'totalRows',

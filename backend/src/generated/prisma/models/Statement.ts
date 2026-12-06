@@ -28,6 +28,7 @@ export type AggregateStatement = {
 
 export type StatementAvgAggregateOutputType = {
   fileSize: number | null
+  detectionConfidence: runtime.Decimal | null
   totalRows: number | null
   acceptedRows: number | null
   rejectedRows: number | null
@@ -38,6 +39,7 @@ export type StatementAvgAggregateOutputType = {
 
 export type StatementSumAggregateOutputType = {
   fileSize: bigint | null
+  detectionConfidence: runtime.Decimal | null
   totalRows: number | null
   acceptedRows: number | null
   rejectedRows: number | null
@@ -56,6 +58,11 @@ export type StatementMinAggregateOutputType = {
   fileSize: bigint | null
   fileHash: string | null
   dateFormat: $Enums.StatementDateFormat | null
+  detectedInstitution: string | null
+  detectedAccountLast4: string | null
+  detectedDateFormat: $Enums.StatementDateFormat | null
+  detectionConfidence: runtime.Decimal | null
+  detectionStatus: string | null
   status: $Enums.StatementStatus | null
   errorMessage: string | null
   totalRows: number | null
@@ -80,6 +87,11 @@ export type StatementMaxAggregateOutputType = {
   fileSize: bigint | null
   fileHash: string | null
   dateFormat: $Enums.StatementDateFormat | null
+  detectedInstitution: string | null
+  detectedAccountLast4: string | null
+  detectedDateFormat: $Enums.StatementDateFormat | null
+  detectionConfidence: runtime.Decimal | null
+  detectionStatus: string | null
   status: $Enums.StatementStatus | null
   errorMessage: string | null
   totalRows: number | null
@@ -104,6 +116,12 @@ export type StatementCountAggregateOutputType = {
   fileSize: number
   fileHash: number
   dateFormat: number
+  detectedInstitution: number
+  detectedAccountLast4: number
+  detectedDateFormat: number
+  detectionConfidence: number
+  detectionStatus: number
+  detectionDetails: number
   status: number
   errorMessage: number
   totalRows: number
@@ -123,6 +141,7 @@ export type StatementCountAggregateOutputType = {
 
 export type StatementAvgAggregateInputType = {
   fileSize?: true
+  detectionConfidence?: true
   totalRows?: true
   acceptedRows?: true
   rejectedRows?: true
@@ -133,6 +152,7 @@ export type StatementAvgAggregateInputType = {
 
 export type StatementSumAggregateInputType = {
   fileSize?: true
+  detectionConfidence?: true
   totalRows?: true
   acceptedRows?: true
   rejectedRows?: true
@@ -151,6 +171,11 @@ export type StatementMinAggregateInputType = {
   fileSize?: true
   fileHash?: true
   dateFormat?: true
+  detectedInstitution?: true
+  detectedAccountLast4?: true
+  detectedDateFormat?: true
+  detectionConfidence?: true
+  detectionStatus?: true
   status?: true
   errorMessage?: true
   totalRows?: true
@@ -175,6 +200,11 @@ export type StatementMaxAggregateInputType = {
   fileSize?: true
   fileHash?: true
   dateFormat?: true
+  detectedInstitution?: true
+  detectedAccountLast4?: true
+  detectedDateFormat?: true
+  detectionConfidence?: true
+  detectionStatus?: true
   status?: true
   errorMessage?: true
   totalRows?: true
@@ -199,6 +229,12 @@ export type StatementCountAggregateInputType = {
   fileSize?: true
   fileHash?: true
   dateFormat?: true
+  detectedInstitution?: true
+  detectedAccountLast4?: true
+  detectedDateFormat?: true
+  detectionConfidence?: true
+  detectionStatus?: true
+  detectionDetails?: true
   status?: true
   errorMessage?: true
   totalRows?: true
@@ -311,6 +347,12 @@ export type StatementGroupByOutputType = {
   fileSize: bigint
   fileHash: string
   dateFormat: $Enums.StatementDateFormat
+  detectedInstitution: string | null
+  detectedAccountLast4: string | null
+  detectedDateFormat: $Enums.StatementDateFormat | null
+  detectionConfidence: runtime.Decimal | null
+  detectionStatus: string
+  detectionDetails: runtime.JsonValue | null
   status: $Enums.StatementStatus
   errorMessage: string | null
   totalRows: number
@@ -359,6 +401,12 @@ export type StatementWhereInput = {
   fileSize?: Prisma.BigIntFilter<"Statement"> | bigint | number
   fileHash?: Prisma.StringFilter<"Statement"> | string
   dateFormat?: Prisma.EnumStatementDateFormatFilter<"Statement"> | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.StringNullableFilter<"Statement"> | string | null
+  detectedAccountLast4?: Prisma.StringNullableFilter<"Statement"> | string | null
+  detectedDateFormat?: Prisma.EnumStatementDateFormatNullableFilter<"Statement"> | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.DecimalNullableFilter<"Statement"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFilter<"Statement"> | string
+  detectionDetails?: Prisma.JsonNullableFilter<"Statement">
   status?: Prisma.EnumStatementStatusFilter<"Statement"> | $Enums.StatementStatus
   errorMessage?: Prisma.StringNullableFilter<"Statement"> | string | null
   totalRows?: Prisma.IntFilter<"Statement"> | number
@@ -388,6 +436,12 @@ export type StatementOrderByWithRelationInput = {
   fileSize?: Prisma.SortOrder
   fileHash?: Prisma.SortOrder
   dateFormat?: Prisma.SortOrder
+  detectedInstitution?: Prisma.SortOrderInput | Prisma.SortOrder
+  detectedAccountLast4?: Prisma.SortOrderInput | Prisma.SortOrder
+  detectedDateFormat?: Prisma.SortOrderInput | Prisma.SortOrder
+  detectionConfidence?: Prisma.SortOrderInput | Prisma.SortOrder
+  detectionStatus?: Prisma.SortOrder
+  detectionDetails?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
   totalRows?: Prisma.SortOrder
@@ -421,6 +475,12 @@ export type StatementWhereUniqueInput = Prisma.AtLeast<{
   fileSize?: Prisma.BigIntFilter<"Statement"> | bigint | number
   fileHash?: Prisma.StringFilter<"Statement"> | string
   dateFormat?: Prisma.EnumStatementDateFormatFilter<"Statement"> | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.StringNullableFilter<"Statement"> | string | null
+  detectedAccountLast4?: Prisma.StringNullableFilter<"Statement"> | string | null
+  detectedDateFormat?: Prisma.EnumStatementDateFormatNullableFilter<"Statement"> | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.DecimalNullableFilter<"Statement"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFilter<"Statement"> | string
+  detectionDetails?: Prisma.JsonNullableFilter<"Statement">
   status?: Prisma.EnumStatementStatusFilter<"Statement"> | $Enums.StatementStatus
   errorMessage?: Prisma.StringNullableFilter<"Statement"> | string | null
   totalRows?: Prisma.IntFilter<"Statement"> | number
@@ -450,6 +510,12 @@ export type StatementOrderByWithAggregationInput = {
   fileSize?: Prisma.SortOrder
   fileHash?: Prisma.SortOrder
   dateFormat?: Prisma.SortOrder
+  detectedInstitution?: Prisma.SortOrderInput | Prisma.SortOrder
+  detectedAccountLast4?: Prisma.SortOrderInput | Prisma.SortOrder
+  detectedDateFormat?: Prisma.SortOrderInput | Prisma.SortOrder
+  detectionConfidence?: Prisma.SortOrderInput | Prisma.SortOrder
+  detectionStatus?: Prisma.SortOrder
+  detectionDetails?: Prisma.SortOrderInput | Prisma.SortOrder
   status?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrderInput | Prisma.SortOrder
   totalRows?: Prisma.SortOrder
@@ -483,6 +549,12 @@ export type StatementScalarWhereWithAggregatesInput = {
   fileSize?: Prisma.BigIntWithAggregatesFilter<"Statement"> | bigint | number
   fileHash?: Prisma.StringWithAggregatesFilter<"Statement"> | string
   dateFormat?: Prisma.EnumStatementDateFormatWithAggregatesFilter<"Statement"> | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.StringNullableWithAggregatesFilter<"Statement"> | string | null
+  detectedAccountLast4?: Prisma.StringNullableWithAggregatesFilter<"Statement"> | string | null
+  detectedDateFormat?: Prisma.EnumStatementDateFormatNullableWithAggregatesFilter<"Statement"> | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.DecimalNullableWithAggregatesFilter<"Statement"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringWithAggregatesFilter<"Statement"> | string
+  detectionDetails?: Prisma.JsonNullableWithAggregatesFilter<"Statement">
   status?: Prisma.EnumStatementStatusWithAggregatesFilter<"Statement"> | $Enums.StatementStatus
   errorMessage?: Prisma.StringNullableWithAggregatesFilter<"Statement"> | string | null
   totalRows?: Prisma.IntWithAggregatesFilter<"Statement"> | number
@@ -506,6 +578,12 @@ export type StatementCreateInput = {
   fileSize: bigint | number
   fileHash: string
   dateFormat?: $Enums.StatementDateFormat
+  detectedInstitution?: string | null
+  detectedAccountLast4?: string | null
+  detectedDateFormat?: $Enums.StatementDateFormat | null
+  detectionConfidence?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: $Enums.StatementStatus
   errorMessage?: string | null
   totalRows?: number
@@ -535,6 +613,12 @@ export type StatementUncheckedCreateInput = {
   fileSize: bigint | number
   fileHash: string
   dateFormat?: $Enums.StatementDateFormat
+  detectedInstitution?: string | null
+  detectedAccountLast4?: string | null
+  detectedDateFormat?: $Enums.StatementDateFormat | null
+  detectionConfidence?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: $Enums.StatementStatus
   errorMessage?: string | null
   totalRows?: number
@@ -560,6 +644,12 @@ export type StatementUpdateInput = {
   fileSize?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   fileHash?: Prisma.StringFieldUpdateOperationsInput | string
   dateFormat?: Prisma.EnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedAccountLast4?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedDateFormat?: Prisma.NullableEnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.EnumStatementStatusFieldUpdateOperationsInput | $Enums.StatementStatus
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   totalRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -589,6 +679,12 @@ export type StatementUncheckedUpdateInput = {
   fileSize?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   fileHash?: Prisma.StringFieldUpdateOperationsInput | string
   dateFormat?: Prisma.EnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedAccountLast4?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedDateFormat?: Prisma.NullableEnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.EnumStatementStatusFieldUpdateOperationsInput | $Enums.StatementStatus
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   totalRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -616,6 +712,12 @@ export type StatementCreateManyInput = {
   fileSize: bigint | number
   fileHash: string
   dateFormat?: $Enums.StatementDateFormat
+  detectedInstitution?: string | null
+  detectedAccountLast4?: string | null
+  detectedDateFormat?: $Enums.StatementDateFormat | null
+  detectionConfidence?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: $Enums.StatementStatus
   errorMessage?: string | null
   totalRows?: number
@@ -639,6 +741,12 @@ export type StatementUpdateManyMutationInput = {
   fileSize?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   fileHash?: Prisma.StringFieldUpdateOperationsInput | string
   dateFormat?: Prisma.EnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedAccountLast4?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedDateFormat?: Prisma.NullableEnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.EnumStatementStatusFieldUpdateOperationsInput | $Enums.StatementStatus
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   totalRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -664,6 +772,12 @@ export type StatementUncheckedUpdateManyInput = {
   fileSize?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   fileHash?: Prisma.StringFieldUpdateOperationsInput | string
   dateFormat?: Prisma.EnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedAccountLast4?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedDateFormat?: Prisma.NullableEnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.EnumStatementStatusFieldUpdateOperationsInput | $Enums.StatementStatus
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   totalRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -704,6 +818,12 @@ export type StatementCountOrderByAggregateInput = {
   fileSize?: Prisma.SortOrder
   fileHash?: Prisma.SortOrder
   dateFormat?: Prisma.SortOrder
+  detectedInstitution?: Prisma.SortOrder
+  detectedAccountLast4?: Prisma.SortOrder
+  detectedDateFormat?: Prisma.SortOrder
+  detectionConfidence?: Prisma.SortOrder
+  detectionStatus?: Prisma.SortOrder
+  detectionDetails?: Prisma.SortOrder
   status?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   totalRows?: Prisma.SortOrder
@@ -721,6 +841,7 @@ export type StatementCountOrderByAggregateInput = {
 
 export type StatementAvgOrderByAggregateInput = {
   fileSize?: Prisma.SortOrder
+  detectionConfidence?: Prisma.SortOrder
   totalRows?: Prisma.SortOrder
   acceptedRows?: Prisma.SortOrder
   rejectedRows?: Prisma.SortOrder
@@ -739,6 +860,11 @@ export type StatementMaxOrderByAggregateInput = {
   fileSize?: Prisma.SortOrder
   fileHash?: Prisma.SortOrder
   dateFormat?: Prisma.SortOrder
+  detectedInstitution?: Prisma.SortOrder
+  detectedAccountLast4?: Prisma.SortOrder
+  detectedDateFormat?: Prisma.SortOrder
+  detectionConfidence?: Prisma.SortOrder
+  detectionStatus?: Prisma.SortOrder
   status?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   totalRows?: Prisma.SortOrder
@@ -763,6 +889,11 @@ export type StatementMinOrderByAggregateInput = {
   fileSize?: Prisma.SortOrder
   fileHash?: Prisma.SortOrder
   dateFormat?: Prisma.SortOrder
+  detectedInstitution?: Prisma.SortOrder
+  detectedAccountLast4?: Prisma.SortOrder
+  detectedDateFormat?: Prisma.SortOrder
+  detectionConfidence?: Prisma.SortOrder
+  detectionStatus?: Prisma.SortOrder
   status?: Prisma.SortOrder
   errorMessage?: Prisma.SortOrder
   totalRows?: Prisma.SortOrder
@@ -779,6 +910,7 @@ export type StatementMinOrderByAggregateInput = {
 
 export type StatementSumOrderByAggregateInput = {
   fileSize?: Prisma.SortOrder
+  detectionConfidence?: Prisma.SortOrder
   totalRows?: Prisma.SortOrder
   acceptedRows?: Prisma.SortOrder
   rejectedRows?: Prisma.SortOrder
@@ -893,6 +1025,18 @@ export type EnumStatementDateFormatFieldUpdateOperationsInput = {
   set?: $Enums.StatementDateFormat
 }
 
+export type NullableEnumStatementDateFormatFieldUpdateOperationsInput = {
+  set?: $Enums.StatementDateFormat | null
+}
+
+export type NullableDecimalFieldUpdateOperationsInput = {
+  set?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  increment?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  decrement?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  multiply?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  divide?: runtime.Decimal | runtime.DecimalJsLike | number | string
+}
+
 export type EnumStatementStatusFieldUpdateOperationsInput = {
   set?: $Enums.StatementStatus
 }
@@ -951,6 +1095,12 @@ export type StatementCreateWithoutUserInput = {
   fileSize: bigint | number
   fileHash: string
   dateFormat?: $Enums.StatementDateFormat
+  detectedInstitution?: string | null
+  detectedAccountLast4?: string | null
+  detectedDateFormat?: $Enums.StatementDateFormat | null
+  detectionConfidence?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: $Enums.StatementStatus
   errorMessage?: string | null
   totalRows?: number
@@ -978,6 +1128,12 @@ export type StatementUncheckedCreateWithoutUserInput = {
   fileSize: bigint | number
   fileHash: string
   dateFormat?: $Enums.StatementDateFormat
+  detectedInstitution?: string | null
+  detectedAccountLast4?: string | null
+  detectedDateFormat?: $Enums.StatementDateFormat | null
+  detectionConfidence?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: $Enums.StatementStatus
   errorMessage?: string | null
   totalRows?: number
@@ -1034,6 +1190,12 @@ export type StatementScalarWhereInput = {
   fileSize?: Prisma.BigIntFilter<"Statement"> | bigint | number
   fileHash?: Prisma.StringFilter<"Statement"> | string
   dateFormat?: Prisma.EnumStatementDateFormatFilter<"Statement"> | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.StringNullableFilter<"Statement"> | string | null
+  detectedAccountLast4?: Prisma.StringNullableFilter<"Statement"> | string | null
+  detectedDateFormat?: Prisma.EnumStatementDateFormatNullableFilter<"Statement"> | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.DecimalNullableFilter<"Statement"> | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFilter<"Statement"> | string
+  detectionDetails?: Prisma.JsonNullableFilter<"Statement">
   status?: Prisma.EnumStatementStatusFilter<"Statement"> | $Enums.StatementStatus
   errorMessage?: Prisma.StringNullableFilter<"Statement"> | string | null
   totalRows?: Prisma.IntFilter<"Statement"> | number
@@ -1057,6 +1219,12 @@ export type StatementCreateWithoutAccountInput = {
   fileSize: bigint | number
   fileHash: string
   dateFormat?: $Enums.StatementDateFormat
+  detectedInstitution?: string | null
+  detectedAccountLast4?: string | null
+  detectedDateFormat?: $Enums.StatementDateFormat | null
+  detectionConfidence?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: $Enums.StatementStatus
   errorMessage?: string | null
   totalRows?: number
@@ -1084,6 +1252,12 @@ export type StatementUncheckedCreateWithoutAccountInput = {
   fileSize: bigint | number
   fileHash: string
   dateFormat?: $Enums.StatementDateFormat
+  detectedInstitution?: string | null
+  detectedAccountLast4?: string | null
+  detectedDateFormat?: $Enums.StatementDateFormat | null
+  detectionConfidence?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: $Enums.StatementStatus
   errorMessage?: string | null
   totalRows?: number
@@ -1135,6 +1309,12 @@ export type StatementCreateWithoutImportRowsInput = {
   fileSize: bigint | number
   fileHash: string
   dateFormat?: $Enums.StatementDateFormat
+  detectedInstitution?: string | null
+  detectedAccountLast4?: string | null
+  detectedDateFormat?: $Enums.StatementDateFormat | null
+  detectionConfidence?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: $Enums.StatementStatus
   errorMessage?: string | null
   totalRows?: number
@@ -1163,6 +1343,12 @@ export type StatementUncheckedCreateWithoutImportRowsInput = {
   fileSize: bigint | number
   fileHash: string
   dateFormat?: $Enums.StatementDateFormat
+  detectedInstitution?: string | null
+  detectedAccountLast4?: string | null
+  detectedDateFormat?: $Enums.StatementDateFormat | null
+  detectionConfidence?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: $Enums.StatementStatus
   errorMessage?: string | null
   totalRows?: number
@@ -1203,6 +1389,12 @@ export type StatementUpdateWithoutImportRowsInput = {
   fileSize?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   fileHash?: Prisma.StringFieldUpdateOperationsInput | string
   dateFormat?: Prisma.EnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedAccountLast4?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedDateFormat?: Prisma.NullableEnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.EnumStatementStatusFieldUpdateOperationsInput | $Enums.StatementStatus
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   totalRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1231,6 +1423,12 @@ export type StatementUncheckedUpdateWithoutImportRowsInput = {
   fileSize?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   fileHash?: Prisma.StringFieldUpdateOperationsInput | string
   dateFormat?: Prisma.EnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedAccountLast4?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedDateFormat?: Prisma.NullableEnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.EnumStatementStatusFieldUpdateOperationsInput | $Enums.StatementStatus
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   totalRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1255,6 +1453,12 @@ export type StatementCreateWithoutTransactionsInput = {
   fileSize: bigint | number
   fileHash: string
   dateFormat?: $Enums.StatementDateFormat
+  detectedInstitution?: string | null
+  detectedAccountLast4?: string | null
+  detectedDateFormat?: $Enums.StatementDateFormat | null
+  detectionConfidence?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: $Enums.StatementStatus
   errorMessage?: string | null
   totalRows?: number
@@ -1283,6 +1487,12 @@ export type StatementUncheckedCreateWithoutTransactionsInput = {
   fileSize: bigint | number
   fileHash: string
   dateFormat?: $Enums.StatementDateFormat
+  detectedInstitution?: string | null
+  detectedAccountLast4?: string | null
+  detectedDateFormat?: $Enums.StatementDateFormat | null
+  detectionConfidence?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: $Enums.StatementStatus
   errorMessage?: string | null
   totalRows?: number
@@ -1323,6 +1533,12 @@ export type StatementUpdateWithoutTransactionsInput = {
   fileSize?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   fileHash?: Prisma.StringFieldUpdateOperationsInput | string
   dateFormat?: Prisma.EnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedAccountLast4?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedDateFormat?: Prisma.NullableEnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.EnumStatementStatusFieldUpdateOperationsInput | $Enums.StatementStatus
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   totalRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1351,6 +1567,12 @@ export type StatementUncheckedUpdateWithoutTransactionsInput = {
   fileSize?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   fileHash?: Prisma.StringFieldUpdateOperationsInput | string
   dateFormat?: Prisma.EnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedAccountLast4?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedDateFormat?: Prisma.NullableEnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.EnumStatementStatusFieldUpdateOperationsInput | $Enums.StatementStatus
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   totalRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1376,6 +1598,12 @@ export type StatementCreateManyUserInput = {
   fileSize: bigint | number
   fileHash: string
   dateFormat?: $Enums.StatementDateFormat
+  detectedInstitution?: string | null
+  detectedAccountLast4?: string | null
+  detectedDateFormat?: $Enums.StatementDateFormat | null
+  detectionConfidence?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: $Enums.StatementStatus
   errorMessage?: string | null
   totalRows?: number
@@ -1399,6 +1627,12 @@ export type StatementUpdateWithoutUserInput = {
   fileSize?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   fileHash?: Prisma.StringFieldUpdateOperationsInput | string
   dateFormat?: Prisma.EnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedAccountLast4?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedDateFormat?: Prisma.NullableEnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.EnumStatementStatusFieldUpdateOperationsInput | $Enums.StatementStatus
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   totalRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1426,6 +1660,12 @@ export type StatementUncheckedUpdateWithoutUserInput = {
   fileSize?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   fileHash?: Prisma.StringFieldUpdateOperationsInput | string
   dateFormat?: Prisma.EnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedAccountLast4?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedDateFormat?: Prisma.NullableEnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.EnumStatementStatusFieldUpdateOperationsInput | $Enums.StatementStatus
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   totalRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1452,6 +1692,12 @@ export type StatementUncheckedUpdateManyWithoutUserInput = {
   fileSize?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   fileHash?: Prisma.StringFieldUpdateOperationsInput | string
   dateFormat?: Prisma.EnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedAccountLast4?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedDateFormat?: Prisma.NullableEnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.EnumStatementStatusFieldUpdateOperationsInput | $Enums.StatementStatus
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   totalRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1476,6 +1722,12 @@ export type StatementCreateManyAccountInput = {
   fileSize: bigint | number
   fileHash: string
   dateFormat?: $Enums.StatementDateFormat
+  detectedInstitution?: string | null
+  detectedAccountLast4?: string | null
+  detectedDateFormat?: $Enums.StatementDateFormat | null
+  detectionConfidence?: runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: $Enums.StatementStatus
   errorMessage?: string | null
   totalRows?: number
@@ -1499,6 +1751,12 @@ export type StatementUpdateWithoutAccountInput = {
   fileSize?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   fileHash?: Prisma.StringFieldUpdateOperationsInput | string
   dateFormat?: Prisma.EnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedAccountLast4?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedDateFormat?: Prisma.NullableEnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.EnumStatementStatusFieldUpdateOperationsInput | $Enums.StatementStatus
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   totalRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1526,6 +1784,12 @@ export type StatementUncheckedUpdateWithoutAccountInput = {
   fileSize?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   fileHash?: Prisma.StringFieldUpdateOperationsInput | string
   dateFormat?: Prisma.EnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedAccountLast4?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedDateFormat?: Prisma.NullableEnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.EnumStatementStatusFieldUpdateOperationsInput | $Enums.StatementStatus
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   totalRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1552,6 +1816,12 @@ export type StatementUncheckedUpdateManyWithoutAccountInput = {
   fileSize?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   fileHash?: Prisma.StringFieldUpdateOperationsInput | string
   dateFormat?: Prisma.EnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat
+  detectedInstitution?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedAccountLast4?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  detectedDateFormat?: Prisma.NullableEnumStatementDateFormatFieldUpdateOperationsInput | $Enums.StatementDateFormat | null
+  detectionConfidence?: Prisma.NullableDecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string | null
+  detectionStatus?: Prisma.StringFieldUpdateOperationsInput | string
+  detectionDetails?: Prisma.NullableJsonNullValueInput | runtime.InputJsonValue
   status?: Prisma.EnumStatementStatusFieldUpdateOperationsInput | $Enums.StatementStatus
   errorMessage?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   totalRows?: Prisma.IntFieldUpdateOperationsInput | number
@@ -1617,6 +1887,12 @@ export type StatementSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   fileSize?: boolean
   fileHash?: boolean
   dateFormat?: boolean
+  detectedInstitution?: boolean
+  detectedAccountLast4?: boolean
+  detectedDateFormat?: boolean
+  detectionConfidence?: boolean
+  detectionStatus?: boolean
+  detectionDetails?: boolean
   status?: boolean
   errorMessage?: boolean
   totalRows?: boolean
@@ -1647,6 +1923,12 @@ export type StatementSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ext
   fileSize?: boolean
   fileHash?: boolean
   dateFormat?: boolean
+  detectedInstitution?: boolean
+  detectedAccountLast4?: boolean
+  detectedDateFormat?: boolean
+  detectionConfidence?: boolean
+  detectionStatus?: boolean
+  detectionDetails?: boolean
   status?: boolean
   errorMessage?: boolean
   totalRows?: boolean
@@ -1674,6 +1956,12 @@ export type StatementSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ext
   fileSize?: boolean
   fileHash?: boolean
   dateFormat?: boolean
+  detectedInstitution?: boolean
+  detectedAccountLast4?: boolean
+  detectedDateFormat?: boolean
+  detectionConfidence?: boolean
+  detectionStatus?: boolean
+  detectionDetails?: boolean
   status?: boolean
   errorMessage?: boolean
   totalRows?: boolean
@@ -1701,6 +1989,12 @@ export type StatementSelectScalar = {
   fileSize?: boolean
   fileHash?: boolean
   dateFormat?: boolean
+  detectedInstitution?: boolean
+  detectedAccountLast4?: boolean
+  detectedDateFormat?: boolean
+  detectionConfidence?: boolean
+  detectionStatus?: boolean
+  detectionDetails?: boolean
   status?: boolean
   errorMessage?: boolean
   totalRows?: boolean
@@ -1716,7 +2010,7 @@ export type StatementSelectScalar = {
   processedAt?: boolean
 }
 
-export type StatementOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "accountId" | "originalName" | "storedPath" | "mimeType" | "fileSize" | "fileHash" | "dateFormat" | "status" | "errorMessage" | "totalRows" | "acceptedRows" | "rejectedRows" | "duplicateRows" | "processingAttempts" | "processingStartedAt" | "balanceReconciliationStatus" | "balanceMismatchCount" | "balanceCheckDetails" | "uploadedAt" | "processedAt", ExtArgs["result"]["statement"]>
+export type StatementOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "userId" | "accountId" | "originalName" | "storedPath" | "mimeType" | "fileSize" | "fileHash" | "dateFormat" | "detectedInstitution" | "detectedAccountLast4" | "detectedDateFormat" | "detectionConfidence" | "detectionStatus" | "detectionDetails" | "status" | "errorMessage" | "totalRows" | "acceptedRows" | "rejectedRows" | "duplicateRows" | "processingAttempts" | "processingStartedAt" | "balanceReconciliationStatus" | "balanceMismatchCount" | "balanceCheckDetails" | "uploadedAt" | "processedAt", ExtArgs["result"]["statement"]>
 export type StatementInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   user?: boolean | Prisma.UserDefaultArgs<ExtArgs>
   account?: boolean | Prisma.Statement$accountArgs<ExtArgs>
@@ -1751,6 +2045,12 @@ export type $StatementPayload<ExtArgs extends runtime.Types.Extensions.InternalA
     fileSize: bigint
     fileHash: string
     dateFormat: $Enums.StatementDateFormat
+    detectedInstitution: string | null
+    detectedAccountLast4: string | null
+    detectedDateFormat: $Enums.StatementDateFormat | null
+    detectionConfidence: runtime.Decimal | null
+    detectionStatus: string
+    detectionDetails: runtime.JsonValue | null
     status: $Enums.StatementStatus
     errorMessage: string | null
     totalRows: number
@@ -2200,6 +2500,12 @@ export interface StatementFieldRefs {
   readonly fileSize: Prisma.FieldRef<"Statement", 'BigInt'>
   readonly fileHash: Prisma.FieldRef<"Statement", 'String'>
   readonly dateFormat: Prisma.FieldRef<"Statement", 'StatementDateFormat'>
+  readonly detectedInstitution: Prisma.FieldRef<"Statement", 'String'>
+  readonly detectedAccountLast4: Prisma.FieldRef<"Statement", 'String'>
+  readonly detectedDateFormat: Prisma.FieldRef<"Statement", 'StatementDateFormat'>
+  readonly detectionConfidence: Prisma.FieldRef<"Statement", 'Decimal'>
+  readonly detectionStatus: Prisma.FieldRef<"Statement", 'String'>
+  readonly detectionDetails: Prisma.FieldRef<"Statement", 'Json'>
   readonly status: Prisma.FieldRef<"Statement", 'StatementStatus'>
   readonly errorMessage: Prisma.FieldRef<"Statement", 'String'>
   readonly totalRows: Prisma.FieldRef<"Statement", 'Int'>

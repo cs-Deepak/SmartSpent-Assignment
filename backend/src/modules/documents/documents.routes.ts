@@ -7,10 +7,12 @@ import multer from "multer";
 import { z } from "zod";
 import { prisma } from "../../config/database.js";
 import { requireAuth } from "../../middleware/auth.middleware.js";
-import { createTransactionFingerprint, type NormalizedImportRow } from "./statement-normalizer.js";
+import { createTransactionFingerprint, inferTransferDirection, type NormalizedImportRow } from "./statement-normalizer.js";
 import { reconcileRunningBalances } from "./balance-reconciliation.js";
 import { enqueueStatementProcessing } from "./statement-queue.js";
 import { suggestTransferMatchesForStatement } from "../transactions/transfer-reconciliation.service.js";
+import { suggestMerchantCategory } from "../categories/merchant-categorization.js";
+import { detectStatement } from "./statement-detection.service.js";
 
 const documentsRouter = Router();
 const uploadDirectory = path.resolve(process.env.STATEMENT_UPLOAD_DIR ?? path.join(process.cwd(), "uploads", "statements"));
@@ -88,26 +90,37 @@ documentsRouter.post("/upload", upload.single("statement"), async (req, res) => 
     }
 
     const fileHash = await calculateFileHash(req.file.path);
+    const accounts = await prisma.account.findMany({ where: { userId: req.authUserId!, isActive: true }, select: { id: true, name: true, institutionName: true, accountType: true, accountNumberLast4: true } });
+    let detection;
+    try { detection = await detectStatement(req.file.path, accounts, req.file.originalname); }
+    catch (detectionError) { detection = { institution: null, accountId: null, accountLast4: null, dateFormat: null, confidence: 0, status: "UNRECOGNIZED" as const, reasons: [detectionError instanceof Error ? detectionError.message : "Statement content could not be inspected."] }; }
+    const fallbackAccount = accountIdResult.data ? accounts.find((account) => account.id === accountIdResult.data) : null;
+    const detectedInstitutionKey = detection.institution?.toLocaleLowerCase("en-IN").replace(/\s+(?:bank|limited|ltd\.?)$/g, "").trim() ?? "";
+    const fallbackInstitutionLabel = fallbackAccount
+      ? `${fallbackAccount.institutionName ?? ""} ${fallbackAccount.name}`.toLocaleLowerCase("en-IN")
+      : "";
+    const fallbackMatchesInstitution = !detection.institution || (
+      detectedInstitutionKey.length > 0 &&
+      (fallbackInstitutionLabel.includes(detection.institution.toLocaleLowerCase("en-IN")) ||
+        fallbackInstitutionLabel.includes(detectedInstitutionKey))
+    );
+    const selectedAccountId = detection.accountId ?? (fallbackMatchesInstitution ? accountIdResult.data : null);
     const statement = await prisma.statement.create({
       data: {
-        userId: req.authUserId!,
-        accountId: accountIdResult.data,
-        originalName: path.basename(req.file.originalname),
-        storedPath: path.relative(process.cwd(), req.file.path),
-        mimeType: req.file.mimetype,
-        fileSize: BigInt(req.file.size),
-        fileHash,
+        userId: req.authUserId!, accountId: selectedAccountId,
+        ...(detection.dateFormat ? { dateFormat: detection.dateFormat, detectedDateFormat: detection.dateFormat } : {}),
+        detectedInstitution: detection.institution, detectedAccountLast4: detection.accountLast4,
+        detectionConfidence: detection.confidence.toFixed(4), detectionStatus: detection.status,
+        detectionDetails: { reasons: detection.reasons },
+        originalName: path.basename(req.file.originalname), storedPath: path.relative(process.cwd(), req.file.path),
+        mimeType: req.file.mimetype, fileSize: BigInt(req.file.size), fileHash,
       },
-      select: {
-        id: true, originalName: true, mimeType: true, fileSize: true,
-        status: true, uploadedAt: true, accountId: true,
-      },
-    });
-
-    res.status(201).json({
+      select: { id: true, originalName: true, mimeType: true, fileSize: true, status: true, uploadedAt: true, accountId: true,
+        detectedInstitution: true, detectedAccountLast4: true, detectedDateFormat: true, detectionConfidence: true, detectionStatus: true, detectionDetails: true },
+    });    res.status(201).json({
       success: true,
       message: "Statement uploaded successfully. Transaction parsing will be performed in the processing step.",
-      data: { statement: { ...statement, fileSize: statement.fileSize.toString() } },
+      data: { statement: { ...statement, fileSize: statement.fileSize.toString(), detection } },
     });
   } catch (error) {
     await unlink(req.file.path).catch(() => undefined);
@@ -145,13 +158,38 @@ documentsRouter.post("/:id/process", async (req, res) => {
       res.status(400).json({ success: false, message: "Select the bank or credit-card account before processing this statement." });
       return;
     }
+    const dateFormat = body.data.dateFormat ?? statement.detectedDateFormat;
+    if (!dateFormat) {
+      res.status(400).json({ success: false, message: "Confirm the statement date format before processing. Automatic detection was not confident enough to choose one." });
+      return;
+    }
     const account = await prisma.account.findFirst({
       where: { id: accountId, userId: req.authUserId!, isActive: true },
-      select: { id: true },
+      select: { id: true, name: true, institutionName: true },
     });
     if (!account) {
       res.status(400).json({ success: false, message: "Account not found, inactive, or not accessible." });
       return;
+    }
+    const institutionAliases: Record<string, string[]> = {
+      "HDFC Bank": ["hdfc"],
+      "ICICI Bank": ["icici"],
+      "SBI Card": ["sbi card"],
+      "State Bank of India": ["state bank of india", "sbi"],
+      "Axis Bank": ["axis"],
+      "Kotak Mahindra Bank": ["kotak"],
+      "Punjab National Bank": ["punjab national bank", "pnb"],
+    };
+    const expectedAliases = statement.detectedInstitution ? institutionAliases[statement.detectedInstitution] : undefined;
+    if (expectedAliases?.length) {
+      const accountIdentity = `${account.institutionName ?? ""} ${account.name}`.toLocaleLowerCase("en-IN");
+      if (!expectedAliases.some((alias) => accountIdentity.includes(alias))) {
+        res.status(400).json({
+          success: false,
+          message: `The selected account does not match the detected provider (${statement.detectedInstitution}). Choose the correct saved account before processing.`,
+        });
+        return;
+      }
     }
 
     const staleProcessingBefore = new Date(Date.now() - 10 * 60 * 1000);
@@ -168,7 +206,7 @@ documentsRouter.post("/:id/process", async (req, res) => {
         status: "PROCESSING",
         errorMessage: null,
         accountId,
-        ...(body.data.dateFormat ? { dateFormat: body.data.dateFormat } : {}),
+        dateFormat,
         processingStartedAt: new Date(),
         processingAttempts: { increment: 1 },
       },
@@ -183,7 +221,7 @@ documentsRouter.post("/:id/process", async (req, res) => {
         statementId: statement.id,
         userId: req.authUserId!,
         accountId,
-        dateFormat: body.data.dateFormat ?? statement.dateFormat,
+        dateFormat,
       });
       if (!jobId) {
         res.status(202).json({ success: true, message: "Statement processing is already queued.", data: { statementId: statement.id, status: "PROCESSING" } });
@@ -397,6 +435,103 @@ documentsRouter.patch("/:id/rows/:rowId", async (req, res) => {
   }
 });
 
+documentsRouter.patch("/:id/rows/:rowId/resolve-duplicate", async (req, res) => {
+  const ids = z.object({ id: z.string().uuid(), rowId: z.string().uuid() }).safeParse(req.params);
+  const body = z.object({ decision: z.enum(["DUPLICATE", "KEEP"]) }).safeParse(req.body);
+  if (!ids.success || !body.success) {
+    res.status(400).json({ success: false, message: "Provide a valid statement, row and duplicate decision." });
+    return;
+  }
+
+  try {
+    const statement = await prisma.statement.findFirst({
+      where: { id: ids.data.id, userId: req.authUserId! },
+      select: { id: true, accountId: true, status: true },
+    });
+    if (!statement || !statement.accountId) {
+      res.status(404).json({ success: false, message: "Statement or linked account not found." });
+      return;
+    }
+    if (statement.status !== "REVIEW_REQUIRED") {
+      res.status(409).json({ success: false, message: "Only statements awaiting review can resolve possible duplicates." });
+      return;
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const row = await tx.statementImportRow.findFirst({
+        where: {
+          id: ids.data.rowId,
+          statementId: statement.id,
+          status: "PENDING",
+          errorCode: "POSSIBLE_DUPLICATE",
+        },
+      });
+      if (!row || !row.normalizedDate || !row.amount || !row.transactionType || !row.description) {
+        throw new Error("POSSIBLE_DUPLICATE_ROW_NOT_FOUND");
+      }
+
+      let fingerprint: string | null = null;
+      if (body.data.decision === "KEEP") {
+        fingerprint = createTransactionFingerprint({
+          userId: req.authUserId!,
+          accountId: statement.accountId!,
+          date: row.normalizedDate,
+          amount: row.amount.toString(),
+          type: row.transactionType,
+          description: row.description,
+        });
+        const [existingTransaction, existingStagedRow] = await Promise.all([
+          tx.transaction.findFirst({ where: { userId: req.authUserId!, fingerprint }, select: { id: true } }),
+          tx.statementImportRow.findFirst({
+            where: { statementId: statement.id, id: { not: row.id }, fingerprint, status: { in: ["ACCEPTED", "IMPORTED"] } },
+            select: { id: true },
+          }),
+        ]);
+        if (existingTransaction || existingStagedRow) throw new Error("TRANSACTION_ALREADY_EXISTS");
+      }
+
+      const updatedRow = await tx.statementImportRow.update({
+        where: { id: row.id },
+        data: body.data.decision === "DUPLICATE"
+          ? {
+              status: "DUPLICATE",
+              fingerprint: null,
+              errorCode: "POSSIBLE_DUPLICATE_CONFIRMED",
+              errorMessage: "You confirmed that this row duplicates a transaction on another account.",
+            }
+          : { status: "ACCEPTED", fingerprint, errorCode: null, errorMessage: null },
+      });
+      const [acceptedRows, rejectedRows, duplicateRows] = await Promise.all([
+        tx.statementImportRow.count({ where: { statementId: statement.id, status: "ACCEPTED" } }),
+        tx.statementImportRow.count({ where: { statementId: statement.id, status: "REJECTED" } }),
+        tx.statementImportRow.count({ where: { statementId: statement.id, status: "DUPLICATE" } }),
+      ]);
+      await tx.statement.update({
+        where: { id: statement.id },
+        data: { acceptedRows, rejectedRows, duplicateRows },
+      });
+      return { row: updatedRow, acceptedRows, rejectedRows, duplicateRows };
+    });
+
+    res.status(200).json({
+      success: true,
+      message: body.data.decision === "DUPLICATE" ? "Possible duplicate confirmed. This row will not be imported." : "Separate payment confirmed. This row is approved for import.",
+      data: result,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "POSSIBLE_DUPLICATE_ROW_NOT_FOUND") {
+      res.status(404).json({ success: false, message: "Possible duplicate row not found or already reviewed." });
+      return;
+    }
+    if (error instanceof Error && error.message === "TRANSACTION_ALREADY_EXISTS") {
+      res.status(409).json({ success: false, message: "An identical transaction already exists in this account. It cannot be kept twice." });
+      return;
+    }
+    console.error("Resolving possible statement duplicate failed:", error);
+    res.status(500).json({ success: false, message: "Unable to resolve the possible duplicate." });
+  }
+});
+
 documentsRouter.post("/:id/confirm-balance", async (req, res) => {
   const id = z.string().uuid().safeParse(req.params.id);
   const body = z.object({
@@ -503,19 +638,58 @@ documentsRouter.post("/:id/import", async (req, res) => {
         });
       }
 
+      const [expenseCategories, userRules] = await Promise.all([
+        tx.category.findMany({
+          where: {
+            type: { in: ["EXPENSE", "INCOME"] },
+            OR: [{ userId: null }, { userId: req.authUserId! }],
+          },
+          orderBy: { isDefault: "asc" },
+          select: { id: true, name: true },
+        }),
+        tx.categoryRule.findMany({
+          where: { userId: req.authUserId! },
+          include: { category: { select: { name: true } } },
+          orderBy: { createdAt: "desc" },
+        }),
+      ]);
+      const customRules = userRules.map((rule) => ({ categoryName: rule.category.name, aliases: [rule.keyword] }));
+      const categoryIdsByName = new Map<string, string>();
+      for (const category of expenseCategories) {
+        const key = category.name.trim().toLocaleLowerCase("en-IN");
+        if (!categoryIdsByName.has(key)) categoryIdsByName.set(key, category.id);
+      }
+
       const inserted = freshRows.length
         ? await tx.transaction.createMany({
-            data: freshRows.map((row) => ({
-              userId: req.authUserId!,
-              accountId: statement.accountId!,
-              statementId: statement.id,
-              type: row.transactionType!,
-              amount: row.amount!,
-              currency: statement.account!.currency,
-              description: row.description!,
-              transactionDate: row.normalizedDate!,
-              fingerprint: row.fingerprint!,
-            })),
+            data: freshRows.map((row) => {
+              const suggestedName = ["EXPENSE", "REFUND", "REVERSAL"].includes(row.transactionType ?? "")
+                ? suggestMerchantCategory(row.description ?? "", customRules) ?? "Others"
+                : row.transactionType === "INCOME" ? "Other Income" : null;
+              const categoryId = suggestedName
+                ? categoryIdsByName.get(suggestedName.toLocaleLowerCase("en-IN")) ?? null
+                : null;
+              const transferDirection = inferTransferDirection({
+                rawData: row.rawData as Record<string, unknown>,
+                description: row.description,
+                transactionType: row.transactionType,
+              });
+              const description = transferDirection
+                ? `${row.description} (Transfer ${transferDirection === "OUT" ? "out" : "in"})`
+                : row.description!;
+              return {
+                userId: req.authUserId!,
+                accountId: statement.accountId!,
+                statementId: statement.id,
+                categoryId,
+                type: row.transactionType!,
+                amount: row.amount!,
+                currency: statement.account!.currency,
+                description,
+                transactionDate: row.normalizedDate!,
+                fingerprint: row.fingerprint!,
+              };
+            }),
             skipDuplicates: true,
           })
         : { count: 0 };
@@ -601,7 +775,7 @@ documentsRouter.get("/", async (req, res) => {
       prisma.statement.findMany({
         where,
         select: {
-          id: true, originalName: true, mimeType: true, fileSize: true, dateFormat: true,
+          id: true, originalName: true, mimeType: true, fileSize: true, dateFormat: true, detectedInstitution: true, detectedAccountLast4: true, detectedDateFormat: true, detectionConfidence: true, detectionStatus: true, detectionDetails: true,
           status: true, errorMessage: true, uploadedAt: true, processedAt: true,
           totalRows: true, acceptedRows: true, rejectedRows: true, duplicateRows: true,
           balanceReconciliationStatus: true, balanceMismatchCount: true, balanceCheckDetails: true,
@@ -637,7 +811,7 @@ documentsRouter.get("/:id", async (req, res) => {
     const statement = await prisma.statement.findFirst({
       where: { id: id.data, userId: req.authUserId! },
       select: {
-        id: true, originalName: true, mimeType: true, fileSize: true, dateFormat: true,
+        id: true, originalName: true, mimeType: true, fileSize: true, dateFormat: true, detectedInstitution: true, detectedAccountLast4: true, detectedDateFormat: true, detectionConfidence: true, detectionStatus: true, detectionDetails: true,
         status: true, errorMessage: true, uploadedAt: true, processedAt: true,
         totalRows: true, acceptedRows: true, rejectedRows: true, duplicateRows: true,
         processingAttempts: true,
@@ -672,3 +846,7 @@ documentsRouter.use((error: unknown, _req: import("express").Request, res: impor
 });
 
 export default documentsRouter;
+
+
+
+
