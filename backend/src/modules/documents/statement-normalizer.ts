@@ -102,6 +102,7 @@ export function createTransactionFingerprint(input: {
   amount: string;
   type: TransactionType;
   description: string;
+  occurrenceIndex?: number;
 }): string {
   const normalizedDescription = input.description.normalize("NFKC").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
   const canonical = [
@@ -111,6 +112,7 @@ export function createTransactionFingerprint(input: {
     input.amount,
     input.type,
     normalizedDescription,
+    `occurrence:${input.occurrenceIndex ?? 0}`,
   ].join("|");
   return createHash("sha256").update(canonical).digest("hex");
 }
@@ -119,6 +121,7 @@ export function normalizeStatementRows(
   rows: RawStatementRow[],
   context: { userId: string; accountId: string; accountType: AccountType; dateFormat?: "DMY" | "MDY" | "YMD" },
 ): NormalizedImportRow[] {
+  const occurrenceCounts = new Map<string, number>();
   return rows.map((rawData, index) => {
     const rowNumber = index + 1;
     const rawDate = findValue(rawData, DATE_KEYS);
@@ -210,15 +213,19 @@ export function normalizeStatementRows(
     }
 
     const amountText = amount.toFixed(2);
+    const fingerprintInput = {
+      userId: context.userId, accountId: context.accountId, date: transactionDate,
+      amount: amountText, type, description,
+    };
+    const baseFingerprint = createTransactionFingerprint(fingerprintInput);
+    const occurrenceIndex = occurrenceCounts.get(baseFingerprint) ?? 0;
+    occurrenceCounts.set(baseFingerprint, occurrenceIndex + 1);
     return {
       rowNumber, rawData, transactionDate, amount: amountText, transactionType: type,
       description, balance: balanceValue === null ? null : balanceValue.toFixed(2),
       balanceStatus: balanceValue === null ? "NOT_AVAILABLE" : "UNVERIFIABLE",
       balanceDifference: null,
-      fingerprint: createTransactionFingerprint({
-        userId: context.userId, accountId: context.accountId, date: transactionDate,
-        amount: amountText, type, description,
-      }),
+      fingerprint: createTransactionFingerprint({ ...fingerprintInput, occurrenceIndex }),
       status: "ACCEPTED", errorCode: null, errorMessage: null,
     };
   });
