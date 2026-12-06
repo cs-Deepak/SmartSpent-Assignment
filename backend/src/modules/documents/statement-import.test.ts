@@ -250,6 +250,19 @@ test("detects bank identity from normalized filenames and masked account numbers
   assert.equal(hdfc.dateFormat, "DMY");
   assert.equal(hdfc.status, "AUTO_MATCHED");
 
+  const spacedHdfc = await detectStatement(path.resolve(process.cwd(), "tests/fixtures/1_hdfc_bank_dec_2026.pdf"), accounts, "statement_H D F C.pdf");
+  assert.equal(spacedHdfc.institution, "HDFC Bank");
+  assert.equal(spacedHdfc.accountId, hdfcId);
+
+  const uniqueBankWithSuffixWarning = await detectStatement(
+    path.resolve(process.cwd(), "tests/fixtures/1_hdfc_bank_dec_2026.pdf"),
+    [{ ...accounts[0]!, accountNumberLast4: "9999" }],
+    "1_hdfc_bank_dec_2026.pdf",
+  );
+  assert.equal(uniqueBankWithSuffixWarning.accountId, hdfcId);
+  assert.equal(uniqueBankWithSuffixWarning.status, "AUTO_MATCHED");
+  assert.ok(uniqueBankWithSuffixWarning.reasons.some((reason) => reason.includes("suffix does not match")));
+
   const overlap = await detectStatement(path.resolve(process.cwd(), "tests/fixtures/6_icici_bank_overlap_15dec_to_15jan.csv"), accounts, "6_icici_bank_overlap_15dec_to_15jan.csv");
   assert.equal(overlap.institution, "ICICI Bank");
   assert.equal(overlap.accountId, iciciId);

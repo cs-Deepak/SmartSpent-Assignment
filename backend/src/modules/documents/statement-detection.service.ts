@@ -9,7 +9,7 @@ export interface StatementDetection {
   status: "AUTO_MATCHED" | "NEEDS_CONFIRMATION" | "UNRECOGNIZED"; reasons: string[];
 }
 const INSTITUTIONS = [
-  { name: "HDFC Bank", aliases: /\bHDFC(?:\s+BANK)?\b/i },
+  { name: "HDFC Bank", aliases: /\bH\s*D\s*F\s*C(?:\s+BANK)?\b/i },
   { name: "ICICI Bank", aliases: /\bICICI(?:\s+BANK)?\b/i },
   { name: "SBI Card", aliases: /\bSBI\s+CARD\b/i },
   { name: "State Bank of India", aliases: /\bSTATE BANK OF INDIA\b/i },
@@ -50,9 +50,17 @@ export async function detectStatement(filePath: string, accounts: Pick<Account,"
   const label=`${filenameLabel}\n${content.slice(0,20000)}`;
   const extracted=await extractStatement(filePath); const date=detectDateFormat(extracted.rows);
   const suffix=/(?:account(?:\s*(?:number|no\.?))?|a\/c|card(?:\s*(?:number|no\.?))?)\s*(?:ending\s*(?:in|with))?\s*[:#-]?\s*(?:\d{0,4}[x*]{2,8}|[x*]{2,8})?(\d{4})\b/i.exec(label)?.[1] ?? null;
-  const matches=institution ? accounts.filter(a=>`${a.institutionName??""} ${a.name}`.toLowerCase().includes(institution.toLowerCase())) : [];
+  const institutionAliases: Record<string, string[]> = { "HDFC Bank": ["hdfc"], "ICICI Bank": ["icici"], "SBI Card": ["sbi card", "sbicard"], "State Bank of India": ["state bank of india", "sbi"], "Axis Bank": ["axis"], "Kotak Mahindra Bank": ["kotak"], "Punjab National Bank": ["punjab national bank", "pnb"], "Payment Gateway": ["razorpay", "cashfree", "payu", "stripe"] };
+  const aliases = institution ? institutionAliases[institution] ?? [institution.toLowerCase()] : [];
+  const matches = accounts.filter((account) => {
+    const identity = [account.institutionName ?? "", account.name].join(" ").normalize("NFKC").toLocaleLowerCase("en-IN").replace(/[^a-z0-9]+/g, " ").trim();
+    return aliases.some((alias) => identity.includes(alias));
+  });
   const exact=suffix ? matches.find(a=>a.accountNumberLast4===suffix) : undefined;
-  const accountId=exact?.id ?? (matches.length===1 && suffix && matches[0]!.accountNumberLast4===suffix ? matches[0]!.id : null);
+  // A single saved account for the detected institution is a safe default selection.
+  // Prefer an exact last-four match when multiple accounts exist; otherwise keep the
+  // unique bank match selected and expose any suffix discrepancy as a warning.
+  const accountId=exact?.id ?? (matches.length===1 ? matches[0]!.id : null);
   const reasons:string[]=[];
   if(!institution) reasons.push("Bank/provider could not be identified from filename or readable statement text.");
   if(institution && !matches.length) reasons.push(`No saved account matches ${institution}.`);
