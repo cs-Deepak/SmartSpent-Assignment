@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Eye, EyeOff, Wallet } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Wallet, Check, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiRequest } from "../lib/api";
 import { toast } from "sonner";
@@ -17,6 +17,15 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const passwordChecks = [
+    { label: "At least 8 characters", valid: password.length >= 8 },
+    { label: "One uppercase letter", valid: /[A-Z]/.test(password) },
+    { label: "One lowercase letter", valid: /[a-z]/.test(password) },
+    { label: "One number", valid: /[0-9]/.test(password) },
+    { label: "One special character", valid: /[^A-Za-z0-9]/.test(password) },
+  ];
+  const strengthScore = passwordChecks.filter((item) => item.valid).length;
+  const strengthLabel = !password ? "Not entered" : strengthScore <= 2 ? "Weak" : strengthScore === 3 ? "Fair" : strengthScore === 4 ? "Good" : "Strong";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -92,6 +101,20 @@ export default function RegisterPage() {
             <div className="password-input-wrap">
               <input id="register-password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="At least 8 characters" value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} maxLength={72} required />
               <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((visible) => !visible)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button>
+            </div>
+            <div className={`password-strength password-strength--${strengthLabel.toLowerCase().replace(" ", "-")}`} aria-live="polite">
+              <div className="password-strength-heading">
+                <span>Password strength</span>
+                <strong>{strengthLabel}</strong>
+              </div>
+              <div className="password-strength-track" role="meter" aria-label="Password strength" aria-valuemin={0} aria-valuemax={5} aria-valuenow={strengthScore}>
+                {passwordChecks.map((item, index) => <i key={item.label} className={item.valid ? "is-filled" : ""} style={{ transitionDelay: password ? `${index * 45}ms` : "0ms" }} />)}
+              </div>
+              {password.length > 0 && (
+                <ul className="password-strength-checks">
+                  {passwordChecks.map((item) => <li key={item.label} className={item.valid ? "is-valid" : ""}>{item.valid ? <Check size={12} /> : <X size={12} />} {item.label}</li>)}
+                </ul>
+              )}
             </div>
 
             <label htmlFor="register-confirm-password">Confirm password</label>
