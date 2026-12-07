@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
-import * as XLSX from "xlsx";
 import { z } from "zod";
 import { prisma } from "../../config/database.js";
 import { requireAuth } from "../../middleware/auth.middleware.js";
@@ -164,44 +163,13 @@ transactionsRouter.post("/", async (req, res) => {
   }
 });
 
-const filterQuerySchema = z.object({
-  accountId: z.string().uuid().optional(),
-  categoryId: z.union([z.string().uuid(), z.literal("UNCATEGORIZED")]).optional(),
-  type: z.enum(transactionTypes).optional(),
-  from: z.coerce.date().optional(),
-  to: z.coerce.date().optional(),
-  search: z.string().trim().max(200).optional(),
-});
-
-function buildTransactionWhere(userId: string, filters: z.infer<typeof filterQuerySchema>) {
-  const term = filters.search?.trim();
-  return {
-    userId,
-    ...(filters.accountId ? { accountId: filters.accountId } : {}),
-    ...(filters.categoryId === "UNCATEGORIZED"
-      ? { categoryId: null }
-      : filters.categoryId
-        ? { categoryId: filters.categoryId }
-        : {}),
-    ...(filters.type ? { type: filters.type } : {}),
-    ...(filters.from || filters.to
-      ? { transactionDate: { ...(filters.from ? { gte: filters.from } : {}), ...(filters.to ? { lte: filters.to } : {}) } }
-      : {}),
-    ...(term
-      ? {
-          OR: [
-            { description: { contains: term, mode: "insensitive" as const } },
-            { merchant: { contains: term, mode: "insensitive" as const } },
-            { account: { name: { contains: term, mode: "insensitive" as const } } },
-            { category: { name: { contains: term, mode: "insensitive" as const } } },
-          ],
-        }
-      : {}),
-  };
-}
-
 transactionsRouter.get("/", async (req, res) => {
-  const querySchema = filterQuerySchema.extend({
+  const querySchema = z.object({
+    accountId: z.string().uuid().optional(),
+    categoryId: z.string().uuid().optional(),
+    type: z.enum(transactionTypes).optional(),
+    from: z.coerce.date().optional(),
+    to: z.coerce.date().optional(),
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(20),
   });
@@ -210,14 +178,20 @@ transactionsRouter.get("/", async (req, res) => {
     res.status(400).json({ success: false, message: "Invalid transaction filters.", errors: parsed.error.flatten().fieldErrors });
     return;
   }
-  const { from, to, page, limit } = parsed.data;
+  const { accountId, categoryId, type, from, to, page, limit } = parsed.data;
   if (from && to && from > to) {
     res.status(400).json({ success: false, message: "'from' date must be before 'to' date." });
     return;
   }
 
   try {
-    const where = buildTransactionWhere(req.authUserId!, parsed.data);
+    const where = {
+      userId: req.authUserId!,
+      ...(accountId ? { accountId } : {}),
+      ...(categoryId ? { categoryId } : {}),
+      ...(type ? { type } : {}),
+      ...(from || to ? { transactionDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } } : {}),
+    };
     const [transactions, total, transferRows] = await prisma.$transaction([
       prisma.transaction.findMany({
         where, include: { account: { select: { id: true, name: true, accountType: true } }, category: true },
@@ -234,67 +208,6 @@ transactionsRouter.get("/", async (req, res) => {
   } catch (error) {
     console.error("Fetching transactions failed:", error);
     res.status(500).json({ success: false, message: "Unable to fetch transactions." });
-  }
-});
-
-transactionsRouter.get("/export", async (req, res) => {
-  const querySchema = filterQuerySchema.extend({
-    format: z.enum(["csv", "xlsx"]).default("csv"),
-  });
-  const parsed = querySchema.safeParse(req.query);
-  if (!parsed.success) {
-    res.status(400).json({ success: false, message: "Invalid export filters." });
-    return;
-  }
-  if (parsed.data.from && parsed.data.to && parsed.data.from > parsed.data.to) {
-    res.status(400).json({ success: false, message: "'from' date must be before 'to' date." });
-    return;
-  }
-
-  try {
-    const where = buildTransactionWhere(req.authUserId!, parsed.data);
-    const rows = await prisma.transaction.findMany({
-      where,
-      include: {
-        account: { select: { name: true } },
-        category: { select: { name: true } },
-      },
-      orderBy: { transactionDate: "desc" },
-      take: 10000,
-    });
-
-    const exportRows = rows.map((row) => ({
-      Date: row.transactionDate.toISOString().slice(0, 10),
-      Type: row.type,
-      Description: row.description,
-      Merchant: row.merchant ?? "",
-      Category: row.category?.name ?? (row.type === "TRANSFER" ? "Internal transfer" : "Uncategorized"),
-      Account: row.account.name,
-      Amount: Number(row.amount),
-      Currency: row.currency,
-      Reference: row.referenceNumber ?? "",
-      Notes: row.notes ?? "",
-    }));
-
-    const worksheet = XLSX.utils.json_to_sheet(exportRows);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Transactions");
-
-    if (parsed.data.format === "xlsx") {
-      const buffer = XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }) as Buffer;
-      res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-      res.setHeader("Content-Disposition", 'attachment; filename="smartspend-transactions.xlsx"');
-      res.status(200).send(buffer);
-      return;
-    }
-
-    const csv = XLSX.utils.sheet_to_csv(worksheet);
-    res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader("Content-Disposition", 'attachment; filename="smartspend-transactions.csv"');
-    res.status(200).send(csv);
-  } catch (error) {
-    console.error("Exporting transactions failed:", error);
-    res.status(500).json({ success: false, message: "Unable to export transactions." });
   }
 });
 
@@ -357,49 +270,6 @@ transactionsRouter.get("/:id", async (req, res) => {
   } catch (error) {
     console.error("Fetching transaction failed:", error);
     res.status(500).json({ success: false, message: "Unable to fetch transaction." });
-  }
-});
-
-transactionsRouter.patch("/bulk-category", async (req, res) => {
-  const bulkSchema = z.object({
-    transactionIds: z.array(z.string().uuid()).min(1).max(200),
-    categoryId: z.string().uuid().nullable(),
-  });
-  const parsed = bulkSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ success: false, message: "Select at least one transaction and a valid category." });
-    return;
-  }
-
-  try {
-    if (parsed.data.categoryId) {
-      const category = await prisma.category.findFirst({
-        where: { id: parsed.data.categoryId, OR: [{ userId: req.authUserId! }, { userId: null }] },
-        select: { id: true },
-      });
-      if (!category) {
-        res.status(400).json({ success: false, message: "Category not found or not accessible." });
-        return;
-      }
-    }
-
-    const updated = await prisma.transaction.updateMany({
-      where: {
-        id: { in: parsed.data.transactionIds },
-        userId: req.authUserId!,
-        type: { not: "TRANSFER" },
-      },
-      data: { categoryId: parsed.data.categoryId },
-    });
-
-    res.status(200).json({
-      success: true,
-      message: `Updated category for ${updated.count} transaction(s).`,
-      data: { updatedCount: updated.count },
-    });
-  } catch (error) {
-    console.error("Bulk recategorize failed:", error);
-    res.status(500).json({ success: false, message: "Unable to update categories in bulk." });
   }
 });
 

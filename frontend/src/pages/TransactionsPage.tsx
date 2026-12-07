@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Plus, Search, SlidersHorizontal,
-  Pencil, Trash2, X, RefreshCw, CalendarDays, ReceiptText, Download, CheckSquare,
+  Pencil, Trash2, X, RefreshCw, CalendarDays, ReceiptText,
 } from "lucide-react";
 import { apiRequest } from "../lib/api";
 import PageSkeleton from "../components/PageSkeleton";
@@ -37,15 +37,9 @@ export default function TransactionsPage() {
   const [transferTotal, setTransferTotal] = useState(0);
   const [typeFilter, setTypeFilter] = useState("");
   const [accountFilter, setAccountFilter] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [bulkCategoryId, setBulkCategoryId] = useState("");
-  const [bulkSaving, setBulkSaving] = useState(false);
-  const [exportingFormat, setExportingFormat] = useState<"csv" | "xlsx" | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
@@ -63,43 +57,30 @@ export default function TransactionsPage() {
     setCategories(categoryResult.data?.categories ?? []);
   }, []);
 
-  const buildFilterParams = useCallback((extra: Record<string, string> = {}) => {
-    const params = new URLSearchParams(extra);
-    if (typeFilter) params.set("type", typeFilter);
-    if (accountFilter) params.set("accountId", accountFilter);
-    if (categoryFilter) params.set("categoryId", categoryFilter);
-    if (from) params.set("from", new Date(from + "T00:00:00").toISOString());
-    if (to) params.set("to", new Date(to + "T23:59:59.999").toISOString());
-    if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-    return params;
-  }, [typeFilter, accountFilter, categoryFilter, from, to, debouncedSearch]);
-
   const loadTransactions = useCallback(async (page = pagination.page) => {
     setLoading(true);
     setError("");
-    const params = buildFilterParams({ page: String(page), limit: "20" });
+    const params = new URLSearchParams({ page: String(page), limit: "20" });
+    if (typeFilter) params.set("type", typeFilter);
+    if (accountFilter) params.set("accountId", accountFilter);
+    if (from) params.set("from", new Date(from + "T00:00:00").toISOString());
+    if (to) params.set("to", new Date(to + "T23:59:59.999").toISOString());
     try {
       const result = await apiRequest<TxResponse>(`/transactions?${params.toString()}`);
       if (result.data) {
         setTransactions(result.data.transactions);
         setTransferTotal(result.data.summary?.transferTotal ?? 0);
         setPagination(result.data.pagination);
-        setSelectedIds([]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Transactions load nahi ho paye.");
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, buildFilterParams]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
-    return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [pagination.page, typeFilter, accountFilter, from, to]);
 
   useEffect(() => { loadOptions().catch((err: unknown) => setError(err instanceof Error ? err.message : "Unable to load account and category options.")); }, [loadOptions]);
-  useEffect(() => { loadTransactions(1); }, [typeFilter, accountFilter, categoryFilter, from, to, debouncedSearch]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadTransactions(1); }, [typeFilter, accountFilter, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const visibleTransactions = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -107,82 +88,12 @@ export default function TransactionsPage() {
     return transactions.filter((item) => [item.description, item.merchant ?? "", item.account.name, item.category?.name ?? ""].join(" ").toLowerCase().includes(term));
   }, [transactions, search]);
 
-  const filteredTotals = useMemo(() => visibleTransactions.reduce((sum, item) => {
+  const filteredTotals = useMemo(() => transactions.reduce((sum, item) => {
     const amount = Number(item.amount);
     if (item.type === "INCOME") sum.income += amount;
     if (item.type === "EXPENSE") sum.expense += amount;
     return sum;
-  }, { income: 0, expense: 0 }), [visibleTransactions]);
-
-  const isLocalSearchPending = search.trim() !== debouncedSearch.trim();
-  const displayTotalCount = isLocalSearchPending ? visibleTransactions.length : pagination.total;
-  const displayFromCount = displayTotalCount === 0 ? 0 : isLocalSearchPending ? 1 : (pagination.page - 1) * pagination.limit + 1;
-  const displayToCount = isLocalSearchPending ? visibleTransactions.length : Math.min(pagination.page * pagination.limit, pagination.total);
-
-  const selectableIds = useMemo(
-    () => visibleTransactions.filter((item) => item.type !== "TRANSFER").map((item) => item.id),
-    [visibleTransactions]
-  );
-  const allSelectableChecked = selectableIds.length > 0 && selectableIds.every((id) => selectedIds.includes(id));
-
-  function toggleSelectAll() {
-    if (allSelectableChecked) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(selectableIds);
-    }
-  }
-
-  function toggleSelectRow(id: string) {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
-  }
-
-  async function applyBulkRecategorize() {
-    if (!selectedIds.length) return;
-    setBulkSaving(true);
-    try {
-      const result = await apiRequest<{ updatedCount: number }>("/transactions/bulk-category", {
-        method: "PATCH",
-        body: JSON.stringify({
-          transactionIds: selectedIds,
-          categoryId: bulkCategoryId || null,
-        }),
-      });
-      toast.success(`Updated category for ${result.data?.updatedCount ?? selectedIds.length} transaction(s).`);
-      setSelectedIds([]);
-      await loadTransactions(pagination.page);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not update selected transactions.");
-    } finally {
-      setBulkSaving(false);
-    }
-  }
-
-  async function exportTransactions(format: "csv" | "xlsx") {
-    setExportingFormat(format);
-    try {
-      const params = buildFilterParams({ format });
-      const token = localStorage.getItem("smartspend_token");
-      const response = await fetch(`/api/transactions/export?${params.toString()}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!response.ok) throw new Error(`Export failed (${response.status}).`);
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `smartspend-transactions.${format}`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-      toast.success(`Exported transactions as ${format.toUpperCase()}.`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not export transactions.");
-    } finally {
-      setExportingFormat(null);
-    }
-  }
+  }, { income: 0, expense: 0 }), [transactions]);
 
   function openCreate() {
     setEditing(null);
@@ -248,22 +159,14 @@ export default function TransactionsPage() {
     <div className="transactions-page">
       <div className="transactions-heading">
         <div><span className="preview-kicker">MONEY MOVEMENT</span><h1>Transactions</h1><p>Track and manage every income, expense and transfer.</p></div>
-        <div className="tx-heading-actions">
-          <button className="tx-secondary-btn" type="button" disabled={exportingFormat !== null} onClick={() => void exportTransactions("csv")}>
-            <Download size={14} /> {exportingFormat === "csv" ? "Exporting…" : "Export CSV"}
-          </button>
-          <button className="tx-secondary-btn" type="button" disabled={exportingFormat !== null} onClick={() => void exportTransactions("xlsx")}>
-            <Download size={14} /> {exportingFormat === "xlsx" ? "Exporting…" : "Export Excel"}
-          </button>
-          <button className="transaction-primary-btn" onClick={openCreate} type="button"><Plus size={16} /> Add transaction</button>
-        </div>
+        <button className="transaction-primary-btn" onClick={openCreate} type="button"><Plus size={16} /> Add transaction</button>
       </div>
 
       <div className="transaction-summary">
         <div><span>Income on this page</span><strong className="tx-income">{money(filteredTotals.income)}</strong></div>
         <div><span>Expenses on this page</span><strong className="tx-expense">{money(filteredTotals.expense)}</strong></div>
         <div><span>Transfers (unique)</span><strong className="tx-neutral">{money(transferTotal)}</strong></div>
-        <div><span>Ledger entries</span><strong>{displayTotalCount}</strong></div>
+        <div><span>Ledger entries</span><strong>{pagination.total}</strong></div>
       </div>
 
       {error && <div className="tx-error" role="alert">{error}<button type="button" onClick={() => loadTransactions(1)}><RefreshCw size={13} /> Retry</button></div>}
@@ -278,56 +181,24 @@ export default function TransactionsPage() {
             <select value={accountFilter} onChange={(e) => setAccountFilter(e.target.value)} aria-label="Filter account">
               <option value="">All accounts</option>{accounts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
-            <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Filter category">
-              <option value="">All categories</option>
-              <option value="UNCATEGORIZED">Uncategorized</option>
-              {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
           </div>
         </div>
         <div className="tx-date-filters"><label><CalendarDays size={13} /> From <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label><label>To <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label></div>
 
-        {selectedIds.length > 0 && (
-          <div className="tx-bulk-bar">
-            <strong><CheckSquare size={14} style={{ verticalAlign: "-2px", marginRight: 6 }} />{selectedIds.length} selected</strong>
-            <div className="tx-bulk-controls">
-              <select value={bulkCategoryId} onChange={(e) => setBulkCategoryId(e.target.value)} aria-label="Bulk category">
-                <option value="">Uncategorized</option>
-                {categories.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.type === "INCOME" ? "Income" : "Expense"})</option>)}
-              </select>
-              <button className="transaction-primary-btn" type="button" disabled={bulkSaving} onClick={() => void applyBulkRecategorize()}>
-                {bulkSaving ? "Updating…" : "Bulk recategorize"}
-              </button>
-              <button className="tx-secondary-btn" type="button" disabled={bulkSaving} onClick={() => setSelectedIds([])}>Clear</button>
-            </div>
-          </div>
-        )}
-
         {loading ? <PageSkeleton variant="table" rows={7} /> : visibleTransactions.length ? (
-          <div className="tx-table-wrap"><table className="tx-table"><thead><tr><th className="tx-checkbox-col"><input type="checkbox" aria-label="Select all transactions on this page" checked={allSelectableChecked} disabled={!selectableIds.length} onChange={toggleSelectAll} /></th><th>DESCRIPTION</th><th>ACCOUNT</th><th>CATEGORY</th><th>DATE</th><th>AMOUNT</th><th /></tr></thead>
+          <div className="tx-table-wrap"><table className="tx-table"><thead><tr><th>DESCRIPTION</th><th>ACCOUNT</th><th>CATEGORY</th><th>DATE</th><th>AMOUNT</th><th /></tr></thead>
             <tbody>{visibleTransactions.map((item) => {
               const positive = item.type === "INCOME" || item.type === "REFUND" || item.type === "REVERSAL";
-              const isTransfer = item.type === "TRANSFER";
               return <tr key={item.id}>
-                <td className="tx-checkbox-col">
-                  <input
-                    type="checkbox"
-                    aria-label={`Select ${item.description}`}
-                    checked={selectedIds.includes(item.id)}
-                    disabled={isTransfer}
-                    title={isTransfer ? "Transfers cannot be recategorized" : "Select for bulk action"}
-                    onChange={() => toggleSelectRow(item.id)}
-                  />
-                </td>
-                <td><div className="tx-description"><span className={positive ? "tx-type-icon positive" : isTransfer ? "tx-type-icon transfer" : "tx-type-icon negative"}>{positive ? <ArrowDownLeft size={15} /> : isTransfer ? <ArrowLeftRight size={15} /> : <ArrowUpRight size={15} />}</span><span><strong>{item.description}</strong><small>{item.merchant || item.type}</small></span></div></td>
-                <td>{item.account.name}</td><td>{item.category?.name ?? (isTransfer ? "Internal transfer" : "—")}</td><td>{dateText(item.transactionDate)}</td>
-                <td className={positive ? "tx-income" : isTransfer ? "tx-neutral" : "tx-expense"}>{positive ? "+" : isTransfer ? "↔ " : "−"}{money(item.amount, item.currency)}</td>
-                <td><div className="tx-row-actions"><button type="button" title={isTransfer ? "Linked transfers cannot be edited individually" : "Edit transaction"} disabled={isTransfer} onClick={() => openEdit(item)}><Pencil size={14} /></button><button type="button" title="Delete transaction" onClick={() => deleteTransaction(item)}><Trash2 size={14} /></button></div></td>
+                <td><div className="tx-description"><span className={positive ? "tx-type-icon positive" : item.type === "TRANSFER" ? "tx-type-icon transfer" : "tx-type-icon negative"}>{positive ? <ArrowDownLeft size={15} /> : item.type === "TRANSFER" ? <ArrowLeftRight size={15} /> : <ArrowUpRight size={15} />}</span><span><strong>{item.description}</strong><small>{item.merchant || item.type}</small></span></div></td>
+                <td>{item.account.name}</td><td>{item.category?.name ?? (item.type === "TRANSFER" ? "Internal transfer" : "—")}</td><td>{dateText(item.transactionDate)}</td>
+                <td className={positive ? "tx-income" : item.type === "TRANSFER" ? "tx-neutral" : "tx-expense"}>{positive ? "+" : item.type === "TRANSFER" ? "↔ " : "−"}{money(item.amount, item.currency)}</td>
+                <td><div className="tx-row-actions"><button type="button" title={item.type === "TRANSFER" ? "Linked transfers cannot be edited individually" : "Edit transaction"} disabled={item.type === "TRANSFER"} onClick={() => openEdit(item)}><Pencil size={14} /></button><button type="button" title="Delete transaction" onClick={() => deleteTransaction(item)}><Trash2 size={14} /></button></div></td>
               </tr>;
             })}</tbody></table></div>
         ) : <div className="tx-empty"><ReceiptText size={23} /><strong>No transactions found</strong><span>Try changing filters or add your first transaction.</span></div>}
 
-        <div className="tx-pagination"><span>Showing {displayFromCount}–{displayToCount} of {displayTotalCount}</span><div><button type="button" disabled={pagination.page <= 1 || loading} onClick={() => loadTransactions(pagination.page - 1)}>Previous</button><span>Page {pagination.page} / {Math.max(1, pagination.totalPages)}</span><button type="button" disabled={pagination.page >= pagination.totalPages || loading} onClick={() => loadTransactions(pagination.page + 1)}>Next</button></div></div>
+        <div className="tx-pagination"><span>Showing {pagination.total ? (pagination.page - 1) * pagination.limit + 1 : 0}–{Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total}</span><div><button type="button" disabled={pagination.page <= 1 || loading} onClick={() => loadTransactions(pagination.page - 1)}>Previous</button><span>Page {pagination.page} / {Math.max(1, pagination.totalPages)}</span><button type="button" disabled={pagination.page >= pagination.totalPages || loading} onClick={() => loadTransactions(pagination.page + 1)}>Next</button></div></div>
       </section>
 
       {modalOpen && <div className="tx-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setModalOpen(false); }}>
